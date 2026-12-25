@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rắn Săn Mồi</title>
+  <style>
+    :root {
+      --green: #56c93f;
+      --dark-green: #24982f;
+      --board: #0f172a;
+      --panel: #172033;
+      --text: #f8fafc;
+      --accent: #f43f5e;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      font-family: Arial, Helvetica, sans-serif;
+      color: var(--text);
+      background: linear-gradient(135deg, #172033, #0b1120);
+    }
+
+    .game {
+      width: min(92vw, 520px);
+      padding: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 18px;
+      background: var(--panel);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      gap: 10px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(20px, 5vw, 28px);
+    }
+
+    .score {
+      min-width: 96px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      text-align: center;
+      font-weight: 700;
+      background: rgba(86, 201, 63, 0.14);
+      color: #86efac;
+    }
+
+    .high-score {
+      color: #fcd34d;
+      background: rgba(251, 191, 36, 0.12);
+    }
+
+    .score-group {
+      display: flex;
+      gap: 8px;
+    }
+
+    .board-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1;
+      overflow: hidden;
+      border: 3px solid #334155;
+      border-radius: 12px;
+      background: var(--board);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .game-over {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 16px;
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(3px);
+    }
+
+    .game-over.show {
+      display: flex;
+    }
+
+    .game-over h2 {
+      margin: 0;
+      font-size: clamp(28px, 8vw, 44px);
+      color: #fb7185;
+    }
+
+    button {
+      padding: 11px 20px;
+      border: 0;
+      border-radius: 9px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+      background: var(--dark-green);
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(36, 152, 47, 0.25);
+    }
+
+    button:hover {
+      background: var(--green);
+    }
+
+    button:focus-visible {
+      outline: 3px solid #86efac;
+      outline-offset: 3px;
+    }
+  </style>
+</head>
+<body>
+  <main class="game">
+    <div class="top-bar">
+      <h1>Rắn Săn Mồi</h1>
+      <div class="score-group">
+        <div class="score">Điểm: <span id="score">0</span></div>
+        <div class="score high-score">Cao nhất: <span id="highScore">0</span></div>
+      </div>
+    </div>
+
+    <div class="board-wrap">
+      <canvas id="board" width="400" height="400" aria-label="Bàn chơi rắn săn mồi"></canvas>
+      <div id="gameOver" class="game-over" role="dialog" aria-modal="true">
+        <h2>Game Over</h2>
+        <button id="restart" type="button">Chơi lại</button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("board");
+    const ctx = canvas.getContext("2d");
+    const scoreElement = document.getElementById("score");
+    const highScoreElement = document.getElementById("highScore");
+    const gameOverElement = document.getElementById("gameOver");
+    const restartButton = document.getElementById("restart");
+
+    const GRID_SIZE = 20;
+    const CELL_SIZE = canvas.width / GRID_SIZE;
+    const TICK_SPEED = 110;
+    const SPEED_STEP = 10;
+    const MIN_TICK_SPEED = 50;
+    const HIGH_SCORE_KEY = "snakeHighScore";
+
+    let snake;
+    let food;
+    let direction;
+    let nextDirection;
+    let score;
+    let highScore;
+    let isGameOver;
+    let previousSnake;
+    let lastFrameTime = 0;
+    let accumulator = 0;
+    let animationFrameId;
+    let audioContext;
+
+    highScore = Number(localStorage.getItem(HIGH_SCORE_KEY)) || 0;
+    highScoreElement.textContent = highScore;
+
+    function getTickSpeed() {
+      const speedLevel = Math.floor(score / 20);
+      return Math.max(MIN_TICK_SPEED, TICK_SPEED - speedLevel * SPEED_STEP);
+    }
+
+    function startGameLoop() {
+      cancelAnimationFrame(animationFrameId);
+      lastFrameTime = performance.now();
+      accumulator = 0;
+      animationFrameId = requestAnimationFrame(gameLoop);
+    }
+
+    function gameLoop(timestamp) {
+      if (isGameOver) {
+        return;
+      }
+
+      const elapsed = Math.min(timestamp - lastFrameTime, 100);
+      lastFrameTime = timestamp;
+      accumulator += elapsed;
+      const tickSpeed = getTickSpeed();
+
+      while (accumulator >= tickSpeed && !isGameOver) {
+        update();
+        accumulator -= tickSpeed;
+      }
+
+      const progress = Math.min(accumulator / tickSpeed, 1);
+      draw(progress);
+      animationFrameId = requestAnimationFrame(gameLoop);
+    }
+
+    function resetGame() {
+      snake = [
+        { x: 10, y: 10 },
+        { x: 9, y: 10 },
+        { x: 8, y: 10 }
+      ];
+      direction = { x: 1, y: 0 };
+      nextDirection = { x: 1, y: 0 };
+      score = 0;
+      isGameOver = false;
+      previousSnake = snake.map(part => ({ ...part }));
+      lastFrameTime = 0;
+      accumulator = 0;
+      scoreElement.textContent = score;
+      highScoreElement.textContent = highScore;
+      gameOverElement.classList.remove("show");
+      placeFood();
+      draw(1);
+      startGameLoop();
+    }
+
+    function placeFood() {
+      do {
+        food = {
+          x: Math.floor(Math.random() * GRID_SIZE),
+          y: Math.floor(Math.random() * GRID_SIZE)
+        };
+      } while (snake.some(part => part.x === food.x && part.y === food.y));
+    }
+
+    function update() {
+      direction = nextDirection;
+      const head = snake[0];
+      const newHead = {
+        x: head.x + direction.x,
+        y: head.y + direction.y
+      };
+      const isEating = newHead.x === food.x && newHead.y === food.y;
+      const bodyToCheck = isEating ? snake : snake.slice(0, -1);
+
+      if (
+        newHead.x < 0 ||
+        newHead.x >= GRID_SIZE ||
+        newHead.y < 0 ||
+        newHead.y >= GRID_SIZE ||
+        bodyToCheck.some(part => part.x === newHead.x && part.y === newHead.y)
+      ) {
+        endGame();
+        return;
+      }
+
+      previousSnake = snake.map(part => ({ ...part }));
+      snake.unshift(newHead);
+
+      if (isEating) {
+        score++;
+        scoreElement.textContent = score;
+        playEatSound();
+
+        if (score > highScore) {
+          highScore = score;
+          highScoreElement.textContent = highScore;
+          localStorage.setItem(HIGH_SCORE_KEY, String(highScore));
+        }
+
+        if (score % 20 === 0) {
+          startGameLoop();
+        }
+
+        placeFood();
+      } else {
+        snake.pop();
+      }
+
+      draw();
+    }
+
+    function endGame() {
+      isGameOver = true;
+      cancelAnimationFrame(animationFrameId);
+      gameOverElement.classList.add("show");
+      restartButton.focus();
+    }
+
+    function playEatSound() {
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      }
+
+      if (audioContext.state === "suspended") {
+        audioContext.resume();
+      }
+
+      const now = audioContext.currentTime;
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(520, now);
+      oscillator.frequency.exponentialRampToValueAtTime(780, now + 0.08);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.start(now);
+      oscillator.stop(now + 0.12);
+    }
+
+    function draw(progress = 1) {
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+      ctx.lineWidth = 1;
+      for (let i = 1; i < GRID_SIZE; i++) {
+        const position = i * CELL_SIZE;
+        ctx.beginPath();
+        ctx.moveTo(position, 0);
+        ctx.lineTo(position, canvas.height);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, position);
+        ctx.lineTo(canvas.width, position);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath();
+      ctx.arc(
+        food.x * CELL_SIZE + CELL_SIZE / 2,
+        food.y * CELL_SIZE + CELL_SIZE / 2,
+        CELL_SIZE * 0.38,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+
+      snake.forEach((part, index) => {
+        const previousPart = previousSnake[index];
+        const renderX = previousPart
+          ? previousPart.x + (part.x - previousPart.x) * progress
+          : part.x;
+        const renderY = previousPart
+          ? previousPart.y + (part.y - previousPart.y) * progress
+          : part.y;
+
+        ctx.fillStyle = index === 0 ? "#86efac" : "#56c93f";
+        ctx.fillRect(
+          renderX * CELL_SIZE + 1,
+          renderY * CELL_SIZE + 1,
+          CELL_SIZE - 2,
+          CELL_SIZE - 2
+        );
+      });
+    }
+
+    document.addEventListener("keydown", event => {
+      const key = event.key.toLowerCase();
+      let newDirection = null;
+
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioContext.state === "suspended") {
+        audioContext.resume();
+      }
+
+      if (key === "arrowup" || key === "w") {
+        newDirection = { x: 0, y: -1 };
+      } else if (key === "arrowdown" || key === "s") {
+        newDirection = { x: 0, y: 1 };
+      } else if (key === "arrowleft" || key === "a") {
+        newDirection = { x: -1, y: 0 };
+      } else if (key === "arrowright" || key === "d") {
+        newDirection = { x: 1, y: 0 };
+      }
+
+      if (newDirection) {
+        event.preventDefault();
+        if (
+          newDirection.x !== -direction.x ||
+          newDirection.y !== -direction.y
+        ) {
+          nextDirection = newDirection;
+        }
+      }
+    });
+
+    restartButton.addEventListener("click", () => {
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioContext.state === "suspended") {
+        audioContext.resume();
+      }
+      resetGame();
+    });
+    resetGame();
+  </script>
+</body>
+</html>
