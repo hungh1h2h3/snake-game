@@ -1,0 +1,1989 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cờ Vua Offline - Hai Người</title>
+  <style>
+    :root {
+      --light-square: #f0d9b5;
+      --dark-square: #b58863;
+      --selected: #f6d55c;
+      --valid: rgba(43, 116, 73, 0.68);
+      --capture: rgba(180, 54, 54, 0.78);
+      --check: #dc5a5a;
+      --panel: #f7f4ec;
+      --ink: #1f2937;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 24px;
+      display: grid;
+      place-items: center;
+      color: var(--ink);
+      background: #dfe7ef;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    .app {
+      width: min(96vw, 1120px);
+      display: grid;
+      grid-template-columns: minmax(0, 600px) 230px 210px;
+      gap: 20px;
+      align-items: start;
+    }
+
+    h1 {
+      grid-column: 1 / -1;
+      margin: 0 0 2px;
+      text-align: center;
+      font-size: clamp(24px, 4vw, 36px);
+    }
+
+    .game-area {
+      width: min(92vmin, 600px);
+      max-width: 100%;
+      margin: 0 auto;
+    }
+
+    .clocks {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .clock {
+      min-height: 58px;
+      display: grid;
+      place-items: center;
+      border: 2px solid #cbd5e1;
+      border-radius: 8px;
+      background: #f7f4ec;
+      color: #1f2937;
+      font-size: clamp(24px, 5vmin, 34px);
+      font-variant-numeric: tabular-nums;
+      font-weight: 800;
+      transition: 0.15s ease;
+    }
+
+    .clock.active {
+      border-color: #4c9b63;
+      background: #dff2e4;
+      box-shadow: 0 0 0 3px rgba(76, 155, 99, 0.16);
+    }
+
+    .clock.warning {
+      border-color: #d94b4b;
+      background: #ffe1e1;
+      color: #b91c1c;
+    }
+
+    .board {
+      width: 100%;
+      margin: 0 auto;
+      aspect-ratio: 1 / 1;
+      box-sizing: border-box;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      border: 5px solid #5b4033;
+      overflow: hidden;
+      border-radius: 6px;
+      box-shadow: 0 12px 32px rgba(31, 41, 55, 0.24);
+      user-select: none;
+    }
+
+    .square {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      aspect-ratio: 1 / 1;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      font-family: "Arial Unicode MS", "Segoe UI Symbol", "Noto Sans Symbols", sans-serif;
+      font-size: clamp(28px, 8.2vmin, 64px);
+      line-height: 1;
+    }
+
+    .square.light {
+      background: var(--light-square);
+    }
+
+    .square.dark {
+      background: var(--dark-square);
+    }
+
+    .square.selected {
+      background: var(--selected);
+    }
+
+    .square.check {
+      background: var(--check);
+    }
+
+    .square.valid::after {
+      content: "";
+      position: absolute;
+      width: 24%;
+      height: 24%;
+      border-radius: 50%;
+      background: var(--valid);
+    }
+
+    .square.valid.capture::after {
+      width: 78%;
+      height: 78%;
+      border: 6px solid var(--capture);
+      background: transparent;
+    }
+
+    .piece {
+      pointer-events: none;
+      line-height: 1;
+    }
+
+    .piece.white {
+      color: #ffffff;
+      text-shadow: 0 0 1px #222222, 0 2px 2px rgba(0, 0, 0, 0.55);
+    }
+
+    .piece.black {
+      color: #202020;
+      text-shadow: 0 1px 1px rgba(255, 255, 255, 0.35);
+    }
+
+    .coord-file,
+    .coord-rank {
+      position: absolute;
+      z-index: 2;
+      pointer-events: none;
+      color: #5d4b40;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: clamp(8px, 1.2vmin, 12px);
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .coord-file {
+      right: 4px;
+      bottom: 3px;
+    }
+
+    .coord-rank {
+      left: 4px;
+      top: 3px;
+    }
+
+    .side-panel {
+      min-height: 240px;
+      padding: 18px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      background: var(--panel);
+      box-shadow: 0 8px 22px rgba(31, 41, 55, 0.12);
+    }
+
+    .turn {
+      margin: 0 0 12px;
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .status {
+      min-height: 74px;
+      margin: 0 0 16px;
+      line-height: 1.45;
+      color: #4b5563;
+    }
+
+    .controls {
+      display: grid;
+      gap: 10px;
+    }
+
+    .history-panel,
+    .captured-panel {
+      min-height: 240px;
+      padding: 14px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      background: var(--panel);
+      box-shadow: 0 8px 22px rgba(31, 41, 55, 0.12);
+    }
+
+    .captured-panel {
+      min-height: 0;
+      margin-top: 14px;
+    }
+
+    .history-panel h2,
+    .captured-panel h2 {
+      margin: 0 0 10px;
+      font-size: 17px;
+    }
+
+    .history-list {
+      max-height: 500px;
+      overflow-y: auto;
+      font-size: 14px;
+      line-height: 1.8;
+    }
+
+    .side-tabs {
+      min-height: 240px;
+    }
+
+    .tab-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .tab-button {
+      min-height: 38px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      background: #edf1f5;
+      color: #1f2937;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .tab-button.active {
+      border-color: #40516f;
+      background: #40516f;
+      color: #ffffff;
+    }
+
+    .tab-content {
+      display: none;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    .saved-list {
+      max-height: 430px;
+      overflow-y: auto;
+    }
+
+    .saved-item {
+      margin-bottom: 8px;
+      padding: 9px;
+      border: 1px solid #d6dde7;
+      border-radius: 8px;
+      background: #ffffff;
+    }
+
+    .saved-item-title {
+      margin-bottom: 3px;
+      font-weight: 800;
+    }
+
+    .saved-item-meta {
+      margin-bottom: 7px;
+      color: #64748b;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .saved-actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+
+    .saved-actions button {
+      min-height: 34px;
+      border: 0;
+      border-radius: 6px;
+      background: #40516f;
+      color: #ffffff;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .puzzle-panel {
+      display: none;
+      margin-top: 12px;
+      padding: 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #ffffff;
+    }
+
+    .puzzle-panel.show {
+      display: block;
+    }
+
+    .puzzle-panel h2 {
+      margin: 0 0 7px;
+      font-size: 16px;
+    }
+
+    .puzzle-meta {
+      margin-bottom: 9px;
+      color: #4b5563;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .puzzle-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .puzzle-grid button {
+      min-height: 36px;
+    }
+
+    .puzzle-select {
+      width: 100%;
+      min-height: 38px;
+      margin-bottom: 8px;
+      border: 1px solid #aab6c6;
+      border-radius: 7px;
+      background: #ffffff;
+      padding: 0 7px;
+    }
+
+    .history-row {
+      display: grid;
+      grid-template-columns: 28px 1fr 1fr;
+      column-gap: 6px;
+      border-bottom: 1px solid #e4e7eb;
+    }
+
+    .history-empty,
+    .captured-empty {
+      color: #7a8491;
+      font-size: 13px;
+    }
+
+    .captured-group {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #e1e5ea;
+    }
+
+    .captured-label {
+      display: block;
+      margin-bottom: 4px;
+      color: #64748b;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .captured-pieces {
+      min-height: 34px;
+      font-family: "Arial Unicode MS", "Segoe UI Symbol", sans-serif;
+      font-size: 28px;
+      line-break: anywhere;
+    }
+
+    .material {
+      margin-top: 12px;
+      padding: 9px;
+      border-radius: 7px;
+      background: #edf1f5;
+      text-align: center;
+      font-weight: 800;
+    }
+
+    .time-mode {
+      display: grid;
+      gap: 5px;
+      color: #4b5563;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .time-mode select {
+      width: 100%;
+      min-height: 40px;
+      border: 1px solid #aab6c6;
+      border-radius: 7px;
+      padding: 0 8px;
+      background: #ffffff;
+      color: #1f2937;
+      font-size: 14px;
+    }
+
+    button.control {
+      min-height: 44px;
+      border: 0;
+      border-radius: 7px;
+      color: #ffffff;
+      background: #40516f;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    button.control:hover {
+      background: #52678d;
+    }
+
+    button.control:disabled {
+      cursor: not-allowed;
+      opacity: 0.45;
+    }
+
+    button.control.start {
+      background: #287a46;
+      box-shadow: 0 0 0 3px rgba(40, 122, 70, 0.16);
+    }
+
+    button.control.start:hover {
+      background: #34985a;
+    }
+
+    .promotion {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: none;
+      place-items: center;
+      background: rgba(15, 23, 42, 0.72);
+    }
+
+    .promotion.show {
+      display: grid;
+    }
+
+    .promotion-card {
+      display: grid;
+      grid-template-columns: repeat(4, 72px);
+      gap: 8px;
+      padding: 14px;
+      border-radius: 10px;
+      background: #f7f4ec;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    .promotion-choice {
+      width: 72px;
+      height: 72px;
+      border: 0;
+      border-radius: 8px;
+      background: #b58863;
+      cursor: pointer;
+      font-family: "Arial Unicode MS", "Segoe UI Symbol", sans-serif;
+      font-size: 58px;
+      line-height: 1;
+    }
+
+    .promotion-choice:hover {
+      background: #c99d75;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      z-index: 30;
+      max-width: calc(100vw - 24px);
+      transform: translate(-50%, 20px);
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: #1f2937;
+      color: #ffffff;
+      opacity: 0;
+      pointer-events: none;
+      transition: 0.2s ease;
+      text-align: center;
+      font-size: 14px;
+    }
+
+    .toast.show {
+      transform: translate(-50%, 0);
+      opacity: 1;
+    }
+
+
+    @media (max-width: 1050px) {
+      .app {
+        width: min(96vw, 900px);
+        grid-template-columns: minmax(0, 1fr) 230px;
+      }
+
+      .side-tabs {
+        grid-column: 1 / -1;
+        min-height: 150px;
+      }
+
+      .history-list {
+        max-height: 180px;
+      }
+    }
+
+    @media (max-width: 680px) {
+      body {
+        padding: 10px;
+      }
+
+      .app {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+
+      .game-area {
+        width: min(92vmin, 600px);
+      }
+
+      .side-panel {
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 1fr 150px;
+        column-gap: 12px;
+        align-items: center;
+      }
+
+      .status {
+        min-height: 0;
+        margin: 0;
+      }
+
+      .controls {
+        grid-column: 2;
+        grid-row: 1 / 3;
+      }
+
+      .captured-panel {
+        grid-column: 1 / -1;
+        margin-top: 10px;
+      }
+
+      .square {
+        font-size: clamp(26px, 10vmin, 64px);
+      }
+
+      .promotion-card {
+        grid-template-columns: repeat(4, 64px);
+      }
+
+      .promotion-choice {
+        width: 64px;
+        height: 64px;
+        font-size: 52px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>Cờ Vua Offline - Hai Người</h1>
+
+    <div class="game-area">
+      <div class="clocks" aria-label="Đồng hồ thi đấu">
+        <div id="clockWhite" class="clock active" aria-label="Đồng hồ Trắng">03:00</div>
+        <div id="clockBlack" class="clock" aria-label="Đồng hồ Đen">03:00</div>
+      </div>
+      <div id="board" class="board" role="grid" aria-label="Bàn cờ vua"></div>
+    </div>
+
+    <aside class="side-panel">
+      <p id="turn" class="turn">Lượt: Trắng</p>
+      <p id="status" class="status" role="status" aria-live="polite">Ván mới bắt đầu.</p>
+      <div class="controls">
+        <label class="time-mode" for="playMode">
+          Chế độ chơi
+          <select id="playMode">
+            <option value="two">2 người</option>
+            <option value="puzzle">Giải đố</option>
+          </select>
+        </label>
+        <label class="time-mode" for="timeMode">
+          Chế độ thời gian
+          <select id="timeMode">
+            <option value="3">3 phút + 1 giây</option>
+            <option value="5">5 phút</option>
+            <option value="10">10 phút</option>
+          </select>
+        </label>
+        <button id="start" class="control start" type="button">Bắt đầu</button>
+        <button id="undo" class="control" type="button" disabled>Hoàn tác</button>
+        <button id="reset" class="control" type="button">Chơi lại</button>
+        <button id="flip" class="control" type="button">Lật bàn</button>
+        <button id="saveGame" class="control" type="button">Lưu ván này</button>
+      </div>
+      <div id="puzzlePanel" class="puzzle-panel">
+        <h2 id="puzzleTitle">Giải đố</h2>
+        <div id="puzzleMeta" class="puzzle-meta"></div>
+        <select id="puzzleSelect" class="puzzle-select" aria-label="Chọn câu đố"></select>
+        <div class="puzzle-grid">
+          <button id="puzzlePrev" class="control" type="button">Câu trước</button>
+          <button id="puzzleNext" class="control" type="button">Câu sau</button>
+          <button id="puzzleReset" class="control" type="button">Làm lại thế cờ</button>
+          <button id="puzzleHint" class="control" type="button">Gợi ý</button>
+          <button id="puzzleAnswer" class="control" type="button">Xem đáp án</button>
+          <button id="puzzleNextAfter" class="control" type="button" style="display:none">Câu tiếp theo</button>
+        </div>
+      </div>
+      <div class="captured-panel" id="capturedPanel">
+        <h2>Quân bị bắt</h2>
+        <div class="captured-group">
+          <span class="captured-label">Trắng bắt</span>
+          <div id="whiteCaptured" class="captured-pieces"><span class="captured-empty">Chưa có</span></div>
+        </div>
+        <div class="captured-group">
+          <span class="captured-label">Đen bắt</span>
+          <div id="blackCaptured" class="captured-pieces"><span class="captured-empty">Chưa có</span></div>
+        </div>
+        <div id="material" class="material">Lợi thế: 0</div>
+      </div>
+    </aside>
+
+    <aside class="history-panel side-tabs">
+      <div class="tab-buttons">
+        <button id="historyTab" class="tab-button active" type="button">Lịch sử</button>
+        <button id="savedTab" class="tab-button" type="button">Kho ván đã lưu</button>
+      </div>
+      <div id="historyContent" class="tab-content active">
+        <h2>Lịch sử nước đi</h2>
+        <div id="historyList" class="history-list" aria-live="polite">
+          <div class="history-empty">Chưa có nước đi</div>
+        </div>
+      </div>
+      <div id="savedContent" class="tab-content">
+        <h2>Kho ván đã lưu</h2>
+        <div id="savedList" class="saved-list">
+          <div class="history-empty">Chưa có ván nào</div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <div id="promotion" class="promotion" role="dialog" aria-modal="true" aria-label="Chọn quân phong cấp">
+    <div id="promotionCard" class="promotion-card"></div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./lib/chess.js"></script>
+  <script>
+    const boardElement = document.getElementById("board");
+    const turnElement = document.getElementById("turn");
+    const statusElement = document.getElementById("status");
+    const startButton = document.getElementById("start");
+    const undoButton = document.getElementById("undo");
+    const resetButton = document.getElementById("reset");
+    const flipButton = document.getElementById("flip");
+    const historyListElement = document.getElementById("historyList");
+    const whiteCapturedElement = document.getElementById("whiteCaptured");
+    const blackCapturedElement = document.getElementById("blackCaptured");
+    const materialElement = document.getElementById("material");
+    const promotionElement = document.getElementById("promotion");
+    const promotionCard = document.getElementById("promotionCard");
+    const timeModeElement = document.getElementById("timeMode");
+    const clockWhiteElement = document.getElementById("clockWhite");
+    const clockBlackElement = document.getElementById("clockBlack");
+    const toastElement = document.getElementById("toast");
+    const saveGameButton = document.getElementById("saveGame");
+    const playModeElement = document.getElementById("playMode");
+    const puzzlePanel = document.getElementById("puzzlePanel");
+    const puzzleTitle = document.getElementById("puzzleTitle");
+    const puzzleMeta = document.getElementById("puzzleMeta");
+    const puzzleSelect = document.getElementById("puzzleSelect");
+    const puzzlePrev = document.getElementById("puzzlePrev");
+    const puzzleNext = document.getElementById("puzzleNext");
+    const puzzleReset = document.getElementById("puzzleReset");
+    const puzzleHint = document.getElementById("puzzleHint");
+    const puzzleAnswer = document.getElementById("puzzleAnswer");
+    const puzzleNextAfter = document.getElementById("puzzleNextAfter");
+    const historyTab = document.getElementById("historyTab");
+    const savedTab = document.getElementById("savedTab");
+    const historyContent = document.getElementById("historyContent");
+    const savedContent = document.getElementById("savedContent");
+    const savedListElement = document.getElementById("savedList");
+
+    const game = new Chess();
+    const files = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    const pieceSymbols = {
+      w: { k: "♔", q: "♕", r: "♖", b: "♗", n: "♘", p: "♙" },
+      b: { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" }
+    };
+    const promotionNames = { q: "Hậu", r: "Xe", b: "Tượng", n: "Mã" };
+
+    let selectedSquare = null;
+    let validMoves = [];
+    let pendingPromotion = null;
+    let gameState = "ready";
+    let playMode = "two";
+    let puzzleIndex = 0;
+    let puzzleCompleted = false;
+    let puzzleAnswerShown = false;
+    let puzzleInteractionLocked = false;
+    let puzzleSessionId = 0;
+    let puzzleWrongTimer = null;
+    let puzzleUndoStack = [];
+    const completedPuzzleIds = new Set();
+    let restoredPaused = false;
+    let boardFlipped = false;
+    let moveHistory = [];
+    let timeMode = "3";
+    let remainingMs = { w: 180000, b: 180000 };
+    let clockRunning = false;
+    let lastTickTime = Date.now();
+    let timeoutWinner = null;
+    let moveSnapshots = [];
+
+    const CURRENT_SAVE_KEY = "chess_current_game_v1";
+    const SAVED_GAMES_KEY = "chess_saved_games_v1";
+    let savedGames = [];
+    let toastTimer = null;
+
+    const puzzles = [
+      {
+        id: 1,
+        title: "Chiếu bí hàng cuối số 1",
+        fen: "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1",
+        sideToMove: "Trắng",
+        objective: "Chiếu bí trong 1 nước",
+        solution: "a1a8",
+        solutionSan: "Ra8#",
+        hint: "Đưa Xe lên hàng cuối để chiếu bí."
+      },
+      {
+        id: 2,
+        title: "Chiếu bí trong 1 nước số 2",
+        fen: "7k/5Q2/6K1/8/8/8/8/8 w - - 0 1",
+        sideToMove: "Trắng",
+        objective: "Chiếu bí trong 1 nước",
+        solution: "f7g7",
+        solutionSan: "Qg7#",
+        hint: "Hậu có thể chiếu theo đường chéo từ g7."
+      },
+      {
+        id: 3,
+        title: "Chiếu bí bằng Hậu số 2",
+        fen: "7k/5ppp/8/8/8/8/5PPP/3Q3K w - - 0 1",
+        sideToMove: "Trắng",
+        objective: "Chiếu bí trong 1 nước",
+        solution: "d1d8",
+        solutionSan: "Qd8#",
+        hint: "Đưa Hậu thẳng lên ô d8."
+      },
+      {
+        id: 4,
+        title: "Chiếu lộ hàng cuối số 1",
+        fen: "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1",
+        sideToMove: "Trắng",
+        objective: "Chiếu bí bằng Xe",
+        solution: "e1e8",
+        solutionSan: "Re8#",
+        hint: "Chiếc Xe chạm hàng cuối phía sau các Tốt."
+      },
+      {
+        id: 5,
+        title: "Chiếu bí hàng cuối bằng Xe",
+        fen: "3r2k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
+        sideToMove: "Trắng",
+        objective: "Chiếu bí trong 1 nước",
+        solution: "d1d8",
+        solutionSan: "Rxd8#",
+        hint: "Đưa Xe lên d8 để bắt Xe đen và chiếu bí."
+      },
+      {
+        id: 6,
+        title: "Chiếu bí trong góc",
+        fen: "k7/2Q5/2K5/8/8/8/8/8 w - - 0 1",
+        sideToMove: "Trắng",
+        objective: "Chiếu bí trong 1 nước",
+        solution: "c7b7",
+        solutionSan: "Qb7#",
+        hint: "Đưa Hậu đến b7 để cùng vua khống chế ô thoát."
+      },
+      {
+        id: 7,
+        title: "Hậu và vua phối hợp",
+        fen: "7k/5Q2/6K1/8/8/8/8/8 w - - 0 1",
+        sideToMove: "Trắng",
+        objective: "Chiếu bí trong 1 nước",
+        solution: "f7g7",
+        solutionSan: "Qg7#",
+        hint: "Hậu g7 kết hợp với vua g6."
+      },
+      {
+        id: 8,
+        title: "Chiếu bí hàng cuối số 3",
+        fen: "6k1/5ppp/8/8/8/8/6PPP/4R2K w - - 0 1",
+        sideToMove: "Trắng",
+        objective: "Chiếu bí bằng Xe",
+        solution: "e1e8",
+        solutionSan: "Re8#",
+        hint: "Xe cần lên ô e8 để chiếu hàng cuối."
+      },
+      {
+        id: 9,
+        title: "Chiếu bằng Hậu kiểu đối phương",
+        fen: "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
+        sideToMove: "Trắng",
+        objective: "Chiếu bí trong 1 nước",
+        solution: "f3f7",
+        solutionSan: "Qxf7#",
+        hint: "Chiếu bằng Hậu trên ô f7."
+      }
+    ];
+
+    function validatePuzzleData() {
+      const valid = [];
+      for (const puzzle of puzzles) {
+        try {
+          const temp = new Chess();
+          const fenValid = temp.validate_fen(puzzle.fen).valid;
+          if (!fenValid || !temp.load(puzzle.fen)) continue;
+          if (temp.in_checkmate()) continue;
+          const expectedTurn = puzzle.sideToMove === "Trắng" ? temp.WHITE : temp.BLACK;
+          if (temp.turn() !== expectedTurn) continue;
+
+          const from = puzzle.solution.slice(0, 2);
+          const to = puzzle.solution.slice(2, 4);
+          const promotion = puzzle.solution.length === 5 ? puzzle.solution[4] : undefined;
+          const move = temp.move(promotion ? { from, to, promotion } : { from, to });
+          if (move && temp.in_checkmate()) valid.push(puzzle);
+        } catch (error) {
+          continue;
+        }
+      }
+      puzzles.splice(0, puzzles.length, ...valid);
+      if (puzzles.length === 0) {
+        showToast("Không có câu đố hợp lệ.");
+      } else if (puzzles.length !== 9) {
+        showToast("Một số câu đố không hợp lệ đã được bỏ qua.");
+      }
+    }
+
+    validatePuzzleData();
+
+    function showToast(message) {
+      toastElement.textContent = message;
+      toastElement.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastElement.classList.remove("show"), 2600);
+    }
+
+    function getGameResult() {
+      if (timeoutWinner) {
+        return timeoutWinner === "w" ? "1-0" : "0-1";
+      }
+      if (game.in_checkmate()) return game.turn() === "w" ? "0-1" : "1-0";
+      if (game.in_stalemate() || game.in_draw()) return "1/2-1/2";
+      return "*";
+    }
+
+    function saveGame(showConfirmation = false) {
+      if (playMode === "puzzle") return;
+      try {
+        const data = {
+          version: 1,
+          timeMode,
+          gameState,
+          fen: game.fen(),
+          remainingMs,
+          turn: game.turn(),
+          moveHistory,
+          moveSnapshots,
+          boardFlipped,
+          result: getGameResult(),
+          timeoutWinner,
+          savedAt: Date.now()
+        };
+        localStorage.setItem(CURRENT_SAVE_KEY, JSON.stringify(data));
+        if (showConfirmation) showToast("Đã lưu ván cờ.");
+      } catch (error) {
+        showToast("Không thể lưu ván cờ.");
+      }
+    }
+
+    function restoreGame() {
+      let data;
+      try {
+        const raw = localStorage.getItem(CURRENT_SAVE_KEY);
+        if (!raw) return false;
+        data = JSON.parse(raw);
+      } catch (error) {
+        showToast("Dữ liệu lưu không hợp lệ.");
+        return false;
+      }
+
+      if (!data || !["3", "5", "10"].includes(String(data.timeMode))) return false;
+
+      try {
+        timeMode = String(data.timeMode);
+        timeModeElement.value = timeMode;
+        boardFlipped = Boolean(data.boardFlipped);
+
+        if (data.fen) {
+          if (!game.load(data.fen)) throw new Error("FEN không hợp lệ");
+        }
+
+        if (!Array.isArray(data.moveHistory)) throw new Error("Lịch sử không hợp lệ");
+        moveHistory = data.moveHistory
+          .filter(item => item && typeof item.san === "string")
+          .map(item => ({ san: item.san, color: item.color, captured: item.captured || null }));
+        moveSnapshots = Array.isArray(data.moveSnapshots)
+          ? data.moveSnapshots.filter(item => item && typeof item.fen === "string")
+          : [];
+
+        remainingMs = {
+          w: Number.isFinite(data.remainingMs?.w) ? Math.max(0, data.remainingMs.w) : getInitialTime(),
+          b: Number.isFinite(data.remainingMs?.b) ? Math.max(0, data.remainingMs.b) : getInitialTime()
+        };
+        timeoutWinner = data.timeoutWinner || null;
+        moveSnapshots = [];
+
+        if (data.gameState === "finished") {
+          gameState = "finished";
+          clockRunning = false;
+          showToast("Đã khôi phục ván đã kết thúc.");
+        } else if (data.gameState === "playing") {
+          gameState = "playing";
+          clockRunning = false;
+          restoredPaused = true;
+          showToast("Đã khôi phục ván — nhấn Tiếp tục.");
+        } else {
+          gameState = "ready";
+          clockRunning = false;
+          restoredPaused = false;
+          game.reset();
+          remainingMs = { w: getInitialTime(), b: getInitialTime() };
+          moveHistory = [];
+          moveSnapshots = [];
+          showToast("Đã khôi phục chế độ thời gian.");
+        }
+        lastTickTime = Date.now();
+        return true;
+      } catch (error) {
+        try { localStorage.removeItem(CURRENT_SAVE_KEY); } catch (_) {}
+        game.reset();
+        timeMode = "3";
+        timeModeElement.value = "3";
+        remainingMs = { w: 180000, b: 180000 };
+        moveHistory = [];
+        moveSnapshots = [];
+        gameState = "ready";
+        clockRunning = false;
+        restoredPaused = false;
+        boardFlipped = false;
+        showToast("Dữ liệu lưu hỏng — đã bắt đầu ván mới.");
+        return false;
+      }
+    }
+
+    function loadSavedGames() {
+      try {
+        const raw = localStorage.getItem(SAVED_GAMES_KEY);
+        if (!raw) {
+          savedGames = [];
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        savedGames = Array.isArray(parsed)
+          ? parsed.filter(item => item && typeof item.id === "string" && typeof item.fen === "string")
+          : [];
+      } catch (error) {
+        savedGames = [];
+        showToast("Kho ván đã lưu bị hỏng; danh sách đã được đặt lại.");
+      }
+    }
+
+    function persistSavedGames() {
+      try {
+        localStorage.setItem(SAVED_GAMES_KEY, JSON.stringify(savedGames));
+        return true;
+      } catch (error) {
+        showToast("Không thể lưu Kho ván: bộ nhớ localStorage đã đầy.");
+        return false;
+      }
+    }
+
+    function getNextGameTitle() {
+      let number = 1;
+      const titles = new Set(savedGames.map(item => item.title));
+      while (titles.has(`Trận ${number}`)) number++;
+      return `Trận ${number}`;
+    }
+
+    function getTimeControlLabel() {
+      return timeMode === "3" ? "3 phút + 1 giây" : timeMode === "5" ? "5 phút" : "10 phút";
+    }
+
+    function formatSavedDate(timestamp) {
+      const date = new Date(timestamp);
+      if (Number.isNaN(date.getTime())) return "Không rõ";
+      return `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+    }
+
+    function renderSavedGames() {
+      if (savedGames.length === 0) {
+        savedListElement.innerHTML = '<div class="history-empty">Chưa có ván nào</div>';
+        return;
+      }
+
+      savedListElement.innerHTML = "";
+      for (const saved of [...savedGames].sort((a, b) => b.savedAt - a.savedAt)) {
+        const item = document.createElement("div");
+        item.className = "saved-item";
+
+        const title = document.createElement("div");
+        title.className = "saved-item-title";
+        title.textContent = saved.title;
+
+        const meta = document.createElement("div");
+        meta.className = "saved-item-meta";
+        meta.textContent = `${formatSavedDate(saved.savedAt)} • ${saved.timeControl} • ${saved.result || "*"} • ${saved.moveCount} nước`;
+
+        const actions = document.createElement("div");
+        actions.className = "saved-actions";
+
+        const openButton = document.createElement("button");
+        openButton.type = "button";
+        openButton.textContent = "Mở";
+        openButton.addEventListener("click", () => openSavedGame(saved.id));
+
+        const renameButton = document.createElement("button");
+        renameButton.type = "button";
+        renameButton.textContent = "Đổi tên";
+        renameButton.addEventListener("click", () => renameSavedGame(saved.id));
+
+        const deleteButton = document.createElement("button");
+        deleteButton.type = "button";
+        deleteButton.textContent = "Xóa";
+        deleteButton.addEventListener("click", () => deleteSavedGame(saved.id));
+
+        actions.append(openButton, renameButton, deleteButton);
+        item.append(title, meta, actions);
+        savedListElement.appendChild(item);
+      }
+    }
+
+    function saveToLibrary() {
+      if (playMode === "puzzle") {
+        showToast("Kho ván dành cho chế độ 2 người.");
+        return;
+      }
+      const saved = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        title: getNextGameTitle(),
+        savedAt: Date.now(),
+        timeControl: getTimeControlLabel(),
+        timeMode,
+        result: getGameResult(),
+        moveCount: moveHistory.length,
+        fen: game.fen(),
+        moveHistory: moveHistory.map(item => ({ ...item })),
+        remainingMs: { w: remainingMs.w, b: remainingMs.b },
+        turn: game.turn(),
+        boardFlipped,
+        gameState,
+        timeoutWinner
+      };
+
+      savedGames.unshift(saved);
+      if (persistSavedGames()) {
+        renderSavedGames();
+        showToast(`Đã lưu ${saved.title} vào Kho ván.`);
+      }
+    }
+
+    function openSavedGame(id) {
+      const saved = savedGames.find(item => item.id === id);
+      if (!saved) {
+        showToast("Không tìm thấy ván đã lưu.");
+        return;
+      }
+
+      try {
+        if (!game.load(saved.fen)) throw new Error("FEN không hợp lệ");
+        timeMode = String(saved.timeMode);
+        timeModeElement.value = timeMode;
+        remainingMs = {
+          w: Number.isFinite(saved.remainingMs?.w) ? saved.remainingMs.w : getInitialTime(),
+          b: Number.isFinite(saved.remainingMs?.b) ? saved.remainingMs.b : getInitialTime()
+        };
+        moveHistory = Array.isArray(saved.moveHistory)
+          ? saved.moveHistory.map(item => ({ ...item }))
+          : [];
+        moveSnapshots = [];
+        boardFlipped = Boolean(saved.boardFlipped);
+        timeoutWinner = saved.timeoutWinner || null;
+        restoredPaused = false;
+        clearSelection();
+        lastTickTime = Date.now();
+
+        if (saved.gameState === "finished" || saved.result !== "*") {
+          gameState = "finished";
+          clockRunning = false;
+          showToast(`Đã mở ${saved.title} ở trạng thái xem lại.`);
+        } else {
+          gameState = "playing";
+          restoredPaused = true;
+          clockRunning = false;
+          showToast(`Đã mở ${saved.title} — nhấn Tiếp tục.`);
+        }
+
+        renderBoard();
+        saveGame();
+        setActiveTab("history");
+      } catch (error) {
+        showToast("Không thể mở ván đã lưu.");
+      }
+    }
+
+    function renameSavedGame(id) {
+      const saved = savedGames.find(item => item.id === id);
+      if (!saved) return;
+      const name = prompt("Tên trận:", saved.title);
+      if (name === null) return;
+      const trimmed = name.trim();
+      if (!trimmed) {
+        showToast("Tên trận không được để trống.");
+        return;
+      }
+      saved.title = trimmed;
+      if (persistSavedGames()) {
+        renderSavedGames();
+        showToast("Đã đổi tên trận.");
+      }
+    }
+
+    function deleteSavedGame(id) {
+      const saved = savedGames.find(item => item.id === id);
+      if (!saved) return;
+      if (!confirm(`Xóa "${saved.title}" khỏi Kho ván?`)) return;
+      savedGames = savedGames.filter(item => item.id !== id);
+      if (persistSavedGames()) {
+        renderSavedGames();
+        showToast("Đã xóa ván khỏi Kho.");
+      }
+    }
+
+    function setActiveTab(tabName) {
+      const historyActive = tabName === "history";
+      historyTab.classList.toggle("active", historyActive);
+      savedTab.classList.toggle("active", !historyActive);
+      historyContent.classList.toggle("active", historyActive);
+      savedContent.classList.toggle("active", !historyActive);
+    }
+
+    function populatePuzzleSelect() {
+      puzzleSelect.innerHTML = "";
+      puzzles.forEach((puzzle, index) => {
+        const option = document.createElement("option");
+        option.value = String(index);
+        const completedMark = completedPuzzleIds.has(puzzle.id) ? " ✓" : "";
+        option.textContent = `${index + 1}. ${puzzle.title}${completedMark}`;
+        puzzleSelect.appendChild(option);
+      });
+      puzzleSelect.value = String(puzzleIndex);
+    }
+
+    function loadPuzzle(index) {
+      if (puzzles.length === 0) {
+        showToast("Không có câu đố hợp lệ.");
+        return;
+      }
+
+      if (puzzleWrongTimer) {
+        clearTimeout(puzzleWrongTimer);
+        puzzleWrongTimer = null;
+      }
+      puzzleSessionId++;
+      puzzleInteractionLocked = false;
+      puzzleUndoStack = [];
+
+      let nextIndex = (index + puzzles.length) % puzzles.length;
+      let puzzle = puzzles[nextIndex];
+      let temp = new Chess();
+      let loaded = temp.load(puzzle.fen);
+
+      if (!loaded) {
+        for (let offset = 1; offset <= puzzles.length; offset++) {
+          const candidateIndex = (nextIndex + offset) % puzzles.length;
+          const candidate = puzzles[candidateIndex];
+          temp = new Chess();
+          if (temp.load(candidate.fen)) {
+            nextIndex = candidateIndex;
+            puzzle = candidate;
+            loaded = true;
+            break;
+          }
+        }
+      }
+
+      if (!loaded) {
+        showToast("Không thể nạp câu đố hợp lệ.");
+        return;
+      }
+
+      puzzleIndex = nextIndex;
+      puzzleCompleted = false;
+      puzzleAnswerShown = false;
+      playMode = "puzzle";
+      gameState = "playing";
+      clockRunning = false;
+      restoredPaused = false;
+      timeoutWinner = null;
+      selectedSquare = null;
+      validMoves = [];
+      pendingPromotion = null;
+      moveSnapshots = [];
+      moveHistory = [];
+
+      if (!game.load(puzzle.fen)) {
+        showToast("FEN của câu đố không hợp lệ.");
+        return;
+      }
+
+      boardFlipped = puzzle.sideToMove === "Đen";
+      puzzleSelect.value = String(puzzleIndex);
+      puzzleTitle.textContent = puzzle.title;
+      puzzleMeta.innerHTML = `<strong>Bên đi trước:</strong> ${puzzle.sideToMove}<br><strong>Mục tiêu:</strong> ${puzzle.objective}`;
+      puzzleNextAfter.style.display = "none";
+      puzzlePanel.classList.add("show");
+      populatePuzzleSelect();
+      setActiveTab("history");
+      renderBoard();
+      showToast("Đã nạp câu đố.");
+    }
+
+    function resetPuzzle() {
+      loadPuzzle(puzzleIndex);
+    }
+
+    function applyPuzzleMove(from, to, promotion) {
+      if (puzzleInteractionLocked || puzzleCompleted || puzzleAnswerShown) return;
+      const puzzle = puzzles[puzzleIndex];
+      const mover = game.turn();
+      const moveRequest = promotion ? { from, to, promotion } : { from, to };
+      const snapshot = {
+        fen: game.fen(),
+        moveHistory: moveHistory.map(item => ({ ...item }))
+      };
+      const move = game.move(moveRequest);
+      if (!move) return;
+
+      puzzleUndoStack.push(snapshot);
+
+      moveHistory.push({
+        san: move.san,
+        color: mover,
+        captured: move.captured || null
+      });
+
+      if (game.in_checkmate()) {
+        puzzleCompleted = true;
+        puzzleInteractionLocked = false;
+        completedPuzzleIds.add(puzzle.id);
+        gameState = "finished";
+        puzzleMeta.innerHTML = `<strong>Bên đi trước:</strong> ${puzzle.sideToMove}<br><strong>Mục tiêu:</strong> ${puzzle.objective}<br><strong>Kết quả:</strong> Chính xác! Đã giải xong.`;
+        puzzleNextAfter.style.display = "block";
+        populatePuzzleSelect();
+        renderBoard();
+        showToast("Chính xác! Đã giải xong.");
+        return;
+      }
+
+      puzzleCompleted = false;
+      puzzleInteractionLocked = true;
+      puzzleMeta.innerHTML = `<strong>Bên đi trước:</strong> ${puzzle.sideToMove}<br><strong>Mục tiêu:</strong> ${puzzle.objective}<br><strong>Kết quả:</strong> Chưa đúng, hãy thử lại!`;
+      renderBoard();
+      showToast("Chưa đúng, hãy thử lại!");
+
+      if (puzzleWrongTimer) clearTimeout(puzzleWrongTimer);
+      const wrongSessionId = puzzleSessionId;
+      puzzleWrongTimer = setTimeout(() => {
+        if (playMode !== "puzzle" || puzzleSessionId !== wrongSessionId) return;
+        const previous = puzzleUndoStack.pop();
+        if (previous) {
+          game.load(previous.fen);
+          moveHistory = previous.moveHistory.map(item => ({ ...item }));
+        } else {
+          game.undo();
+          moveHistory.pop();
+        }
+        selectedSquare = null;
+        validMoves = [];
+        puzzleInteractionLocked = false;
+        puzzleWrongTimer = null;
+        puzzleMeta.innerHTML = `<strong>Bên đi trước:</strong> ${puzzle.sideToMove}<br><strong>Mục tiêu:</strong> ${puzzle.objective}`;
+        renderBoard();
+      }, 800);
+    }
+
+    function showPuzzleAnswer() {
+      const puzzle = puzzles[puzzleIndex];
+      if (puzzleWrongTimer) {
+        clearTimeout(puzzleWrongTimer);
+        puzzleWrongTimer = null;
+      }
+      puzzleSessionId++;
+      puzzleInteractionLocked = true;
+      puzzleUndoStack = [];
+
+      const resetGame = new Chess();
+      if (!resetGame.load(puzzle.fen) || !game.load(puzzle.fen)) {
+        showToast("Không thể nạp lại câu đố.");
+        puzzleInteractionLocked = false;
+        return;
+      }
+      moveHistory = [];
+      selectedSquare = null;
+      validMoves = [];
+
+      const solution = puzzle.solution;
+      const from = solution.slice(0, 2);
+      const to = solution.slice(2, 4);
+      const promotion = solution.length === 5 ? solution[4] : null;
+      const move = promotion
+        ? game.move({ from, to, promotion })
+        : game.move({ from, to });
+
+      if (!move) {
+        puzzleInteractionLocked = false;
+        showToast("Không thể thực hiện đáp án này.");
+        return;
+      }
+
+      puzzleAnswerShown = true;
+      puzzleCompleted = true;
+      gameState = "finished";
+      moveHistory = [{ san: move.san, color: move.color, captured: move.captured || null }];
+      puzzleMeta.innerHTML = `<strong>Bên đi trước:</strong> ${puzzle.sideToMove}<br><strong>Mục tiêu:</strong> ${puzzle.objective}<br><strong>Đáp án:</strong> ${puzzle.solutionSan}`;
+      puzzleNextAfter.style.display = "block";
+      renderBoard();
+      showToast("Đã xem đáp án.");
+    }
+
+    function getInitialTime() {
+      const minutes = timeMode === "3" ? 3 : timeMode === "5" ? 5 : 10;
+      return minutes * 60 * 1000;
+    }
+
+    function formatClock(milliseconds) {
+      const safeMs = Math.max(0, milliseconds);
+      const totalTenths = Math.ceil(safeMs / 100) ;
+      const minutes = Math.floor(totalTenths / 600);
+      const secondsTenths = totalTenths % 600;
+      const seconds = Math.floor(secondsTenths / 10);
+      const tenths = secondsTenths % 10;
+
+      if (safeMs < 10000) {
+        return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${tenths}`;
+      }
+
+      const totalSeconds = Math.ceil(safeMs / 1000);
+      return `${String(Math.floor(totalSeconds / 60)).padStart(2, "0")}:${String(totalSeconds % 60).padStart(2, "0")}`;
+    }
+
+    function updateClockDisplay() {
+      clockWhiteElement.textContent = formatClock(remainingMs.w);
+      clockBlackElement.textContent = formatClock(remainingMs.b);
+
+      clockWhiteElement.classList.toggle("active", gameState === "playing" && clockRunning && game.turn() === "w");
+      clockBlackElement.classList.toggle("active", gameState === "playing" && clockRunning && game.turn() === "b");
+      clockWhiteElement.classList.toggle("warning", remainingMs.w < 10000);
+      clockBlackElement.classList.toggle("warning", remainingMs.b < 10000);
+    }
+
+    function stopClock() {
+      clockRunning = false;
+      updateClockDisplay();
+    }
+
+    function syncActiveClock() {
+      if (gameState !== "playing" || !clockRunning || timeoutWinner || isGameOver()) return false;
+
+      const now = Date.now();
+      const elapsed = now - lastTickTime;
+      lastTickTime = now;
+      const activeColor = game.turn();
+      remainingMs[activeColor] -= elapsed;
+
+      if (remainingMs[activeColor] <= 0) {
+        remainingMs[activeColor] = 0;
+        timeoutWinner = activeColor === "w" ? "b" : "w";
+        stopClock();
+        gameState = "finished";
+        clearSelection();
+        renderBoard();
+        saveGame();
+        return false;
+      }
+
+      updateClockDisplay();
+      return true;
+    }
+
+    function resetClocks() {
+      const initialTime = getInitialTime();
+      remainingMs = { w: initialTime, b: initialTime };
+      timeoutWinner = null;
+      clockRunning = false;
+      lastTickTime = Date.now();
+      updateClockDisplay();
+    }
+
+    function isGameOver() {
+      return timeoutWinner !== null || (typeof game.game_over === "function"
+        ? game.game_over()
+        : game.in_checkmate() || game.in_stalemate() || game.in_draw());
+    }
+
+    function getStatusText() {
+      if (gameState === "ready") {
+        return "Chưa bắt đầu — nhấn Bắt đầu để chơi.";
+      }
+      if (restoredPaused) {
+        return "Đã khôi phục ván đang chơi — nhấn Tiếp tục để chạy đồng hồ.";
+      }
+      if (timeoutWinner) {
+        const winnerName = timeoutWinner === "w" ? "Trắng" : "Đen";
+        const loserName = timeoutWinner === "w" ? "Đen" : "Trắng";
+        return `Hết giờ! ${loserName} thua, ${winnerName} thắng.`;
+      }
+      if (game.in_checkmate()) {
+        const winner = game.turn() === "w" ? "Đen" : "Trắng";
+        return `Chiếu bí - ${winner} thắng!`;
+      }
+      if (game.in_stalemate()) {
+        return "Hòa cờ - Hết nước đi (stalemate).";
+      }
+      if (typeof game.insufficient_material === "function" && game.insufficient_material()) {
+        return "Hòa cờ - Không đủ quân để chiếu bí.";
+      }
+      if (typeof game.in_threefold_repetition === "function" && game.in_threefold_repetition()) {
+        return "Hòa cờ - Lặp lại thế cờ ba lần.";
+      }
+      if (game.in_draw()) {
+        return "Hòa cờ - Luật 50 nước đi hoặc điều kiện hòa.";
+      }
+      if (game.in_check()) {
+        return `Bị chiếu tướng - Lượt ${game.turn() === "w" ? "Trắng" : "Đen"}.`;
+      }
+      return "Ván đấu đang tiếp tục.";
+    }
+
+    function getKingInCheckSquare() {
+      if (!game.in_check()) return null;
+      const board = game.board();
+      for (let row = 0; row < 8; row++) {
+        for (let col = 0; col < 8; col++) {
+          const piece = board[row][col];
+          if (piece && piece.type === "k" && piece.color === game.turn()) {
+            return files[col] + (8 - row);
+          }
+        }
+      }
+      return null;
+    }
+
+    function renderMoveHistory() {
+      if (moveHistory.length === 0) {
+        historyListElement.innerHTML = '<div class="history-empty">Chưa có nước đi</div>';
+        return;
+      }
+
+      historyListElement.innerHTML = "";
+      for (let index = 0; index < moveHistory.length; index += 2) {
+        const row = document.createElement("div");
+        row.className = "history-row";
+
+        const number = document.createElement("span");
+        number.textContent = `${Math.floor(index / 2) + 1}.`;
+
+        const whiteMove = document.createElement("span");
+        whiteMove.textContent = moveHistory[index]?.san || "";
+
+        const blackMove = document.createElement("span");
+        blackMove.textContent = moveHistory[index + 1]?.san || "";
+
+        row.append(number, whiteMove, blackMove);
+        historyListElement.appendChild(row);
+      }
+
+      historyListElement.scrollTop = historyListElement.scrollHeight;
+    }
+
+    function renderCapturedPieces() {
+      const order = { p: 1, n: 2, b: 3, r: 4, q: 5 };
+      const values = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+      const capturedByWhite = [];
+      const capturedByBlack = [];
+
+      for (const move of moveHistory) {
+        if (!move.captured) continue;
+        if (move.color === "w") {
+          capturedByWhite.push(move.captured);
+        } else {
+          capturedByBlack.push(move.captured);
+        }
+      }
+
+      const sortCaptured = pieces => pieces.sort((a, b) => order[a] - order[b]);
+      sortCaptured(capturedByWhite);
+      sortCaptured(capturedByBlack);
+
+      whiteCapturedElement.innerHTML = capturedByWhite.length
+        ? capturedByWhite.map(type => pieceSymbols.b[type] || "").join("")
+        : '<span class="captured-empty">Chưa có</span>';
+      blackCapturedElement.innerHTML = capturedByBlack.length
+        ? capturedByBlack.map(type => pieceSymbols.w[type] || "").join("")
+        : '<span class="captured-empty">Chưa có</span>';
+
+      let advantage = 0;
+      for (const type of capturedByWhite) advantage += values[type];
+      for (const type of capturedByBlack) advantage -= values[type];
+
+      if (advantage === 0) {
+        materialElement.textContent = "Lợi thế: 0";
+      } else {
+        const leader = advantage > 0 ? "Trắng" : "Đen";
+        materialElement.textContent = `Lợi thế: ${leader} +${Math.abs(advantage)}`;
+      }
+    }
+
+    function renderBoard() {
+      boardElement.innerHTML = "";
+      const board = game.board();
+      const kingCheckSquare = getKingInCheckSquare();
+
+      for (let visualRow = 0; visualRow < 8; visualRow++) {
+        for (let visualCol = 0; visualCol < 8; visualCol++) {
+          const row = boardFlipped ? 7 - visualRow : visualRow;
+          const col = boardFlipped ? 7 - visualCol : visualCol;
+          const squareName = files[col] + (8 - row);
+          const piece = board[row][col];
+          const squareElement = document.createElement("button");
+
+          squareElement.type = "button";
+          squareElement.className = "square " + ((row + col) % 2 === 0 ? "light" : "dark");
+          squareElement.dataset.square = squareName;
+          squareElement.setAttribute("role", "gridcell");
+          squareElement.setAttribute("aria-label", squareName);
+
+          if (squareName === selectedSquare) {
+            squareElement.classList.add("selected");
+          }
+          if (squareName === kingCheckSquare) {
+            squareElement.classList.add("check");
+          }
+
+          const move = validMoves.find(item => item.to === squareName);
+          if (move) {
+            squareElement.classList.add("valid");
+            if (move.flags.includes("c") || move.flags.includes("e")) {
+              squareElement.classList.add("capture");
+            }
+          }
+
+          if (piece) {
+            const pieceElement = document.createElement("span");
+            pieceElement.className = "piece " + (piece.color === "w" ? "white" : "black");
+            pieceElement.textContent = pieceSymbols[piece.color][piece.type];
+            pieceElement.setAttribute("aria-hidden", "true");
+            squareElement.appendChild(pieceElement);
+          }
+
+          if (visualRow === 7) {
+            const fileLabel = document.createElement("span");
+            fileLabel.className = "coord-file";
+            fileLabel.textContent = files[col];
+            squareElement.appendChild(fileLabel);
+          }
+          if (visualCol === 0) {
+            const rankLabel = document.createElement("span");
+            rankLabel.className = "coord-rank";
+            rankLabel.textContent = String(8 - row);
+            squareElement.appendChild(rankLabel);
+          }
+
+          squareElement.addEventListener("click", () => handleSquareClick(squareName));
+          boardElement.appendChild(squareElement);
+        }
+      }
+
+      updateStatus();
+      updateClockDisplay();
+      renderMoveHistory();
+      renderCapturedPieces();
+      if (playMode === "puzzle") {
+        clockWhiteElement.parentElement.style.display = "none";
+        timeModeElement.parentElement.style.display = "none";
+        startButton.style.display = "none";
+        saveGameButton.style.display = "none";
+        undoButton.disabled = false;
+        undoButton.textContent = "Hoàn tác";
+      } else {
+        clockWhiteElement.parentElement.style.display = "grid";
+        timeModeElement.parentElement.style.display = "grid";
+        startButton.style.display = "block";
+        saveGameButton.style.display = "block";
+        undoButton.disabled = moveSnapshots.length === 0;
+      }
+      startButton.disabled = gameState !== "ready" && !restoredPaused;
+      startButton.textContent = restoredPaused
+        ? "Tiếp tục"
+        : gameState === "ready"
+          ? "Bắt đầu"
+          : gameState === "finished"
+            ? "Kết thúc"
+            : "Đang chơi";
+    }
+
+    function updateStatus() {
+      if (playMode === "puzzle") {
+        if (gameState === "finished") {
+          turnElement.textContent = "Câu đố hoàn tất";
+        } else {
+          turnElement.textContent = `Giải đố — lượt ${game.turn() === "w" ? "Trắng" : "Đen"}`;
+        }
+        statusElement.textContent = puzzleAnswerShown
+          ? "Đã xem đáp án."
+          : puzzleCompleted
+            ? "Chính xác! Đã giải xong."
+            : "Giải câu đố — bấm quân để đi.";
+        boardElement.style.pointerEvents = puzzleCompleted || gameState === "finished" ? "none" : "auto";
+        return;
+      }
+
+      const turnName = game.turn() === "w" ? "Trắng" : "Đen";
+      turnElement.textContent = gameState === "ready"
+        ? "Chưa bắt đầu"
+        : gameState === "finished"
+          ? "Ván kết thúc"
+          : `Lượt: ${turnName} — Đang chơi`;
+      statusElement.textContent = getStatusText();
+
+      if (gameState === "finished" || isGameOver()) {
+        gameState = "finished";
+        stopClock();
+        boardElement.style.pointerEvents = "none";
+      } else {
+        boardElement.style.pointerEvents = "auto";
+      }
+    }
+
+    function handleSquareClick(squareName) {
+      if (playMode === "puzzle") {
+        if (puzzleInteractionLocked || puzzleCompleted || puzzleAnswerShown || gameState === "finished") return;
+        const piece = game.get(squareName);
+
+        if (selectedSquare) {
+          const move = validMoves.find(item => item.to === squareName);
+          if (move) {
+            if (move.promotion) {
+              pendingPromotion = { from: selectedSquare, to: squareName };
+              showPromotion(move.color);
+            } else {
+              applyPuzzleMove(selectedSquare, squareName, null);
+            }
+            return;
+          }
+        }
+
+        if (piece && piece.color === game.turn()) {
+          selectedSquare = squareName;
+          validMoves = game.moves({ square: squareName, verbose: true });
+        } else {
+          clearSelection();
+        }
+
+        renderBoard();
+        return;
+      }
+
+      if (gameState === "ready") {
+        statusElement.textContent = "Nhấn Bắt đầu để vào ván.";
+        return;
+      }
+      if (isGameOver() || pendingPromotion) return;
+      if (!syncActiveClock()) return;
+
+      const piece = game.get(squareName);
+
+      if (selectedSquare) {
+        const move = validMoves.find(item => item.to === squareName);
+        if (move) {
+          if (move.promotion) {
+            pendingPromotion = { from: selectedSquare, to: squareName };
+            showPromotion(move.color);
+          } else {
+            completeMove(selectedSquare, squareName, null);
+          }
+          return;
+        }
+      }
+
+      if (piece && piece.color === game.turn()) {
+        selectedSquare = squareName;
+        validMoves = game.moves({ square: squareName, verbose: true });
+      } else {
+        clearSelection();
+      }
+
+      renderBoard();
+    }
+
+    function clearSelection() {
+      selectedSquare = null;
+      validMoves = [];
+    }
+
+    function completeMove(from, to, promotion) {
+      if (playMode === "puzzle") {
+        applyPuzzleMove(from, to, promotion);
+        return;
+      }
+      if (!syncActiveClock()) return;
+
+      const mover = game.turn();
+      moveSnapshots.push({
+        fen: game.fen(),
+        remainingMs: { w: remainingMs.w, b: remainingMs.b },
+        clockRunning: clockRunning,
+        timeoutWinner: timeoutWinner,
+        moveHistory: moveHistory.map(item => ({ ...item }))
+      });
+
+      const move = promotion
+        ? game.move({ from, to, promotion })
+        : game.move({ from, to });
+
+      if (!move) {
+        moveSnapshots.pop();
+        return;
+      }
+
+      moveHistory.push({
+        san: move.san,
+        color: mover,
+        captured: move.captured || null
+      });
+
+      if (!isGameOver()) {
+        if (timeMode === "3") {
+          remainingMs[mover] += 1000;
+        }
+        lastTickTime = Date.now();
+        clockRunning = true;
+      } else {
+        gameState = "finished";
+        stopClock();
+      }
+
+      clearSelection();
+      updateClockDisplay();
+      renderBoard();
+      saveGame();
+    }
+
+    function showPromotion(color) {
+      promotionCard.innerHTML = "";
+      const choices = ["q", "r", "n", "b"];
+
+      for (const type of choices) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "promotion-choice";
+        button.textContent = pieceSymbols[color][type];
+        button.setAttribute("aria-label", promotionNames[type]);
+        button.addEventListener("click", () => completePromotion(type));
+        promotionCard.appendChild(button);
+      }
+
+      promotionElement.classList.add("show");
+    }
+
+    function completePromotion(type) {
+      if (!pendingPromotion) return;
+      const moveRequest = {
+        from: pendingPromotion.from,
+        to: pendingPromotion.to
+      };
+
+      pendingPromotion = null;
+      promotionElement.classList.remove("show");
+      completeMove(moveRequest.from, moveRequest.to, type);
+    }
+
+    undoButton.addEventListener("click", () => {
+      if (playMode === "puzzle") {
+        if (puzzleWrongTimer) {
+          clearTimeout(puzzleWrongTimer);
+          puzzleWrongTimer = null;
+        }
+        puzzleSessionId++;
+        puzzleInteractionLocked = false;
+        puzzleCompleted = false;
+        puzzleAnswerShown = false;
+        gameState = "playing";
+
+        const snapshot = puzzleUndoStack.pop();
+        if (snapshot) {
+          game.load(snapshot.fen);
+          moveHistory = snapshot.moveHistory.map(item => ({ ...item }));
+          selectedSquare = null;
+          validMoves = [];
+          renderBoard();
+          showToast("Đã lùi một nước.");
+        } else {
+          showToast("Không có nước đi để hoàn tác.");
+        }
+        return;
+      }
+      if (gameState === "ready") return;
+      if (pendingPromotion) {
+        pendingPromotion = null;
+        promotionElement.classList.remove("show");
+      }
+
+      if (moveSnapshots.length === 0) return;
+
+      const snapshot = moveSnapshots.pop();
+      clearSelection();
+      game.load(snapshot.fen);
+      remainingMs = {
+        w: snapshot.remainingMs.w,
+        b: snapshot.remainingMs.b
+      };
+      moveHistory = snapshot.moveHistory.map(item => ({ ...item }));
+      timeoutWinner = null;
+      gameState = "playing";
+      clockRunning = true;
+      lastTickTime = Date.now();
+      renderBoard();
+      saveGame();
+    });
+
+    resetButton.addEventListener("click", () => {
+      if (playMode === "puzzle") {
+        resetPuzzle();
+        showToast("Đã làm lại thế cờ.");
+        return;
+      }
+      pendingPromotion = null;
+      promotionElement.classList.remove("show");
+      clearSelection();
+      game.reset();
+      moveSnapshots = [];
+      moveHistory = [];
+      gameState = "ready";
+      resetClocks();
+      renderBoard();
+      saveGame(true);
+    });
+
+    timeModeElement.addEventListener("change", () => {
+      timeMode = timeModeElement.value;
+      pendingPromotion = null;
+      promotionElement.classList.remove("show");
+      clearSelection();
+      game.reset();
+      moveSnapshots = [];
+      moveHistory = [];
+      gameState = "ready";
+      resetClocks();
+      renderBoard();
+      saveGame(true);
+    });
+
+    startButton.addEventListener("click", () => {
+      if (gameState !== "ready" && !restoredPaused) return;
+      gameState = "playing";
+      restoredPaused = false;
+      clockRunning = true;
+      lastTickTime = Date.now();
+      renderBoard();
+      saveGame(true);
+    });
+
+    flipButton.addEventListener("click", () => {
+      boardFlipped = !boardFlipped;
+      clearSelection();
+      renderBoard();
+      saveGame();
+    });
+
+    playModeElement.addEventListener("change", () => {
+      if (playModeElement.value === "puzzle") {
+        populatePuzzleSelect();
+        loadPuzzle(puzzleIndex);
+      } else {
+        if (puzzleWrongTimer) {
+          clearTimeout(puzzleWrongTimer);
+          puzzleWrongTimer = null;
+        }
+        puzzleSessionId++;
+        puzzleInteractionLocked = false;
+        playMode = "two";
+        puzzlePanel.classList.remove("show");
+        puzzleCompleted = false;
+        puzzleAnswerShown = false;
+        pendingPromotion = null;
+        promotionElement.classList.remove("show");
+        clearSelection();
+        game.reset();
+        moveSnapshots = [];
+        moveHistory = [];
+        timeoutWinner = null;
+        gameState = "ready";
+        boardFlipped = false;
+        resetClocks();
+        renderBoard();
+        saveGame(true);
+      }
+    });
+
+    puzzleSelect.addEventListener("change", () => loadPuzzle(Number(puzzleSelect.value)));
+    puzzlePrev.addEventListener("click", () => loadPuzzle(puzzleIndex - 1));
+    puzzleNext.addEventListener("click", () => loadPuzzle(puzzleIndex + 1));
+    puzzleReset.addEventListener("click", resetPuzzle);
+    puzzleHint.addEventListener("click", () => {
+      showToast(puzzles[puzzleIndex].hint);
+    });
+    puzzleAnswer.addEventListener("click", showPuzzleAnswer);
+    puzzleNextAfter.addEventListener("click", () => loadPuzzle(puzzleIndex + 1));
+
+    saveGameButton.addEventListener("click", saveToLibrary);
+
+    historyTab.addEventListener("click", () => setActiveTab("history"));
+    savedTab.addEventListener("click", () => setActiveTab("saved"));
+
+    setInterval(() => {
+      if (gameState === "playing" && clockRunning && !timeoutWinner && !isGameOver()) {
+        syncActiveClock();
+      }
+    }, 100);
+
+    setInterval(() => {
+      if (gameState === "playing") {
+        saveGame();
+      }
+    }, 1000);
+
+    loadSavedGames();
+    renderSavedGames();
+    restoreGame();
+    renderBoard();
+  </script>
+</body>
+</html>
