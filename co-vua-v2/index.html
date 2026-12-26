@@ -734,7 +734,8 @@
     let puzzleSessionId = 0;
     let puzzleWrongTimer = null;
     let puzzleUndoStack = [];
-    const completedPuzzleIds = new Set();
+    const completedPuzzles = new Set();
+    let modeSnapshot = null;
     let restoredPaused = false;
     let boardFlipped = false;
     let moveHistory = [];
@@ -840,38 +841,168 @@
         solution: "f3f7",
         solutionSan: "Qxf7#",
         hint: "Chiếu bằng Hậu trên ô f7."
+      },
+      {
+        id: 10,
+        title: "Phong cấp chiếu bí",
+        fen: "k7/7P/1K6/8/8/8/8/8 w - - 0 1",
+        sideToMove: "Trắng",
+        objective: "Phong cấp chiếu bí trong 1 nước (Hậu hoặc Xe)",
+        solution: "h7h8q",
+        solutionSan: "h8=Q#",
+        hint: "Phong Hậu hoặc Xe trên h8 để chiếu bí."
       }
     ];
+
+    function isPuzzleFenValid(puzzle) {
+      try {
+        const temp = new Chess();
+        if (!temp.validate_fen(puzzle.fen).valid || !temp.load(puzzle.fen)) return false;
+        if (temp.in_checkmate() || temp.in_check()) return false;
+        const expectedTurn = puzzle.sideToMove === "Trắng" ? temp.WHITE : temp.BLACK;
+        if (temp.turn() !== expectedTurn) return false;
+        if (!puzzle.solution) return true;
+        const from = puzzle.solution.slice(0, 2);
+        const to = puzzle.solution.slice(2, 4);
+        const promotion = puzzle.solution.length === 5 ? puzzle.solution[4] : undefined;
+        const move = temp.move(promotion ? { from, to, promotion } : { from, to });
+        return Boolean(move && temp.in_checkmate());
+      } catch (error) {
+        return false;
+      }
+    }
 
     function validatePuzzleData() {
       const valid = [];
       for (const puzzle of puzzles) {
         try {
-          const temp = new Chess();
-          const fenValid = temp.validate_fen(puzzle.fen).valid;
-          if (!fenValid || !temp.load(puzzle.fen)) continue;
-          if (temp.in_checkmate()) continue;
-          const expectedTurn = puzzle.sideToMove === "Trắng" ? temp.WHITE : temp.BLACK;
-          if (temp.turn() !== expectedTurn) continue;
-
-          const from = puzzle.solution.slice(0, 2);
-          const to = puzzle.solution.slice(2, 4);
-          const promotion = puzzle.solution.length === 5 ? puzzle.solution[4] : undefined;
-          const move = temp.move(promotion ? { from, to, promotion } : { from, to });
-          if (move && temp.in_checkmate()) valid.push(puzzle);
+          if (isPuzzleFenValid(puzzle)) valid.push(puzzle);
+          else console.warn(`Puzzle ${puzzle.id}: dữ liệu FEN hoặc nước đáp án không hợp lệ`);
         } catch (error) {
+          console.warn(`Puzzle ${puzzle.id}: dữ liệu puzzle không hợp lệ`, error);
           continue;
         }
       }
       puzzles.splice(0, puzzles.length, ...valid);
       if (puzzles.length === 0) {
         showToast("Không có câu đố hợp lệ.");
-      } else if (puzzles.length !== 9) {
+      } else if (puzzles.length !== 10) {
         showToast("Một số câu đố không hợp lệ đã được bỏ qua.");
       }
     }
 
     validatePuzzleData();
+
+    function captureTwoPlayerSnapshot() {
+      try {
+        if (playMode === "two" && gameState === "playing" && clockRunning) {
+          syncActiveClock();
+        }
+        modeSnapshot = {
+          fen: game.fen(),
+          remainingMs: { w: remainingMs.w, b: remainingMs.b },
+          gameState,
+          turn: game.turn(),
+          moveHistory: moveHistory.map(item => ({ ...item })),
+          moveSnapshots: moveSnapshots.map(item => ({
+            ...item,
+            remainingMs: item.remainingMs ? { ...item.remainingMs } : null,
+            moveHistory: item.moveHistory ? item.moveHistory.map(move => ({ ...move })) : []
+          })),
+          boardFlipped,
+          timeoutWinner,
+          timeMode,
+          clockRunning
+        };
+      } catch (error) {
+        modeSnapshot = null;
+        showToast("Không thể lưu tạm trạng thái hai người.");
+      }
+    }
+
+    function clearPuzzleRuntime() {
+      if (puzzleWrongTimer) {
+        clearTimeout(puzzleWrongTimer);
+        puzzleWrongTimer = null;
+      }
+      puzzleSessionId++;
+      puzzleInteractionLocked = false;
+      puzzleCompleted = false;
+      puzzleAnswerShown = false;
+      pendingPromotion = null;
+      selectedSquare = null;
+      validMoves = [];
+      promotionElement.classList.remove("show");
+      puzzlePanel.classList.remove("show");
+    }
+
+    function restoreTwoPlayerSnapshot() {
+      clearPuzzleRuntime();
+      playMode = "two";
+      playModeElement.value = "two";
+
+      if (!modeSnapshot) {
+        game.reset();
+        moveSnapshots = [];
+        moveHistory = [];
+        timeoutWinner = null;
+        gameState = "ready";
+        restoredPaused = false;
+        boardFlipped = false;
+        resetClocks();
+        renderBoard();
+        showToast("Đã về chế độ 2 người.");
+        return;
+      }
+
+      try {
+        if (!game.load(modeSnapshot.fen)) throw new Error("FEN không hợp lệ");
+        timeMode = String(modeSnapshot.timeMode || timeMode);
+        timeModeElement.value = timeMode;
+        remainingMs = {
+          w: Number.isFinite(modeSnapshot.remainingMs?.w) ? modeSnapshot.remainingMs.w : getInitialTime(),
+          b: Number.isFinite(modeSnapshot.remainingMs?.b) ? modeSnapshot.remainingMs.b : getInitialTime()
+        };
+        moveHistory = Array.isArray(modeSnapshot.moveHistory)
+          ? modeSnapshot.moveHistory.map(item => ({ ...item }))
+          : [];
+        moveSnapshots = Array.isArray(modeSnapshot.moveSnapshots)
+          ? modeSnapshot.moveSnapshots
+          : [];
+        boardFlipped = Boolean(modeSnapshot.boardFlipped);
+        timeoutWinner = modeSnapshot.timeoutWinner || null;
+
+        if (modeSnapshot.gameState === "finished" || timeoutWinner) {
+          gameState = "finished";
+          clockRunning = false;
+          restoredPaused = false;
+        } else if (modeSnapshot.gameState === "playing") {
+          gameState = "playing";
+          clockRunning = false;
+          restoredPaused = true;
+        } else {
+          gameState = "ready";
+          clockRunning = false;
+          restoredPaused = false;
+          remainingMs = { w: getInitialTime(), b: getInitialTime() };
+        }
+        lastTickTime = Date.now();
+        renderBoard();
+        showToast(modeSnapshot.gameState === "finished" ? "Đã khôi phục ván kết thúc." : "Đã khôi phục ván 2 người.");
+      } catch (error) {
+        modeSnapshot = null;
+        game.reset();
+        moveSnapshots = [];
+        moveHistory = [];
+        timeoutWinner = null;
+        gameState = "ready";
+        restoredPaused = false;
+        boardFlipped = false;
+        resetClocks();
+        renderBoard();
+        showToast("Không thể khôi phục ván hai người; đã reset sạch.");
+      }
+    }
 
     function showToast(message) {
       toastElement.textContent = message;
@@ -997,7 +1128,20 @@
         }
         const parsed = JSON.parse(raw);
         savedGames = Array.isArray(parsed)
-          ? parsed.filter(item => item && typeof item.id === "string" && typeof item.fen === "string")
+          ? parsed.filter(item => {
+              if (!item || typeof item.id !== "string" || typeof item.fen !== "string") return false;
+              if (!Array.isArray(item.moveHistory)) return false;
+              if (item.remainingMs) {
+                if (!Number.isFinite(item.remainingMs.w) || item.remainingMs.w < 0) return false;
+                if (!Number.isFinite(item.remainingMs.b) || item.remainingMs.b < 0) return false;
+              }
+              try {
+                const temp = new Chess();
+                return temp.load(item.fen);
+              } catch (error) {
+                return false;
+              }
+            })
           : [];
       } catch (error) {
         savedGames = [];
@@ -1112,6 +1256,12 @@
       }
 
       try {
+        clearPuzzleRuntime();
+        playMode = "two";
+        playModeElement.value = "two";
+        modeSnapshot = null;
+        restoredPaused = false;
+        clockRunning = false;
         if (!game.load(saved.fen)) throw new Error("FEN không hợp lệ");
         timeMode = String(saved.timeMode);
         timeModeElement.value = timeMode;
@@ -1120,7 +1270,9 @@
           b: Number.isFinite(saved.remainingMs?.b) ? saved.remainingMs.b : getInitialTime()
         };
         moveHistory = Array.isArray(saved.moveHistory)
-          ? saved.moveHistory.map(item => ({ ...item }))
+          ? saved.moveHistory
+              .filter(item => item && typeof item.san === "string")
+              .map(item => ({ san: item.san, color: item.color, captured: item.captured || null }))
           : [];
         moveSnapshots = [];
         boardFlipped = Boolean(saved.boardFlipped);
@@ -1189,8 +1341,8 @@
       puzzles.forEach((puzzle, index) => {
         const option = document.createElement("option");
         option.value = String(index);
-        const completedMark = completedPuzzleIds.has(puzzle.id) ? " ✓" : "";
-        option.textContent = `${index + 1}. ${puzzle.title}${completedMark}`;
+        const completedMark = completedPuzzles.has(puzzle.id) ? "✓ " : "";
+        option.textContent = `${completedMark}Câu ${index + 1} - ${puzzle.title}`;
         puzzleSelect.appendChild(option);
       });
       puzzleSelect.value = String(puzzleIndex);
@@ -1212,15 +1364,13 @@
 
       let nextIndex = (index + puzzles.length) % puzzles.length;
       let puzzle = puzzles[nextIndex];
-      let temp = new Chess();
-      let loaded = temp.load(puzzle.fen);
+      let loaded = isPuzzleFenValid(puzzle);
 
       if (!loaded) {
         for (let offset = 1; offset <= puzzles.length; offset++) {
           const candidateIndex = (nextIndex + offset) % puzzles.length;
           const candidate = puzzles[candidateIndex];
-          temp = new Chess();
-          if (temp.load(candidate.fen)) {
+          if (isPuzzleFenValid(candidate)) {
             nextIndex = candidateIndex;
             puzzle = candidate;
             loaded = true;
@@ -1292,7 +1442,7 @@
       if (game.in_checkmate()) {
         puzzleCompleted = true;
         puzzleInteractionLocked = false;
-        completedPuzzleIds.add(puzzle.id);
+        completedPuzzles.add(puzzle.id);
         gameState = "finished";
         puzzleMeta.innerHTML = `<strong>Bên đi trước:</strong> ${puzzle.sideToMove}<br><strong>Mục tiêu:</strong> ${puzzle.objective}<br><strong>Kết quả:</strong> Chính xác! Đã giải xong.`;
         puzzleNextAfter.style.display = "block";
@@ -1410,6 +1560,7 @@
     }
 
     function syncActiveClock() {
+      if (playMode !== "two") return false;
       if (gameState !== "playing" || !clockRunning || timeoutWinner || isGameOver()) return false;
 
       const now = Date.now();
@@ -1691,6 +1842,7 @@
           const move = validMoves.find(item => item.to === squareName);
           if (move) {
             if (move.promotion) {
+              puzzleInteractionLocked = true;
               pendingPromotion = { from: selectedSquare, to: squareName };
               showPromotion(move.color);
             } else {
@@ -1780,7 +1932,7 @@
       });
 
       if (!isGameOver()) {
-        if (timeMode === "3") {
+        if (playMode === "two" && timeMode === "3") {
           remainingMs[mover] += 1000;
         }
         lastTickTime = Date.now();
@@ -1822,6 +1974,9 @@
 
       pendingPromotion = null;
       promotionElement.classList.remove("show");
+      if (playMode === "puzzle") {
+        puzzleInteractionLocked = false;
+      }
       completeMove(moveRequest.from, moveRequest.to, type);
     }
 
@@ -1907,6 +2062,7 @@
     });
 
     startButton.addEventListener("click", () => {
+      if (playMode !== "two") return;
       if (gameState !== "ready" && !restoredPaused) return;
       gameState = "playing";
       restoredPaused = false;
@@ -1925,31 +2081,15 @@
 
     playModeElement.addEventListener("change", () => {
       if (playModeElement.value === "puzzle") {
+        if (playMode === "two") {
+          captureTwoPlayerSnapshot();
+          clockRunning = false;
+          playMode = "puzzle";
+        }
         populatePuzzleSelect();
         loadPuzzle(puzzleIndex);
       } else {
-        if (puzzleWrongTimer) {
-          clearTimeout(puzzleWrongTimer);
-          puzzleWrongTimer = null;
-        }
-        puzzleSessionId++;
-        puzzleInteractionLocked = false;
-        playMode = "two";
-        puzzlePanel.classList.remove("show");
-        puzzleCompleted = false;
-        puzzleAnswerShown = false;
-        pendingPromotion = null;
-        promotionElement.classList.remove("show");
-        clearSelection();
-        game.reset();
-        moveSnapshots = [];
-        moveHistory = [];
-        timeoutWinner = null;
-        gameState = "ready";
-        boardFlipped = false;
-        resetClocks();
-        renderBoard();
-        saveGame(true);
+        restoreTwoPlayerSnapshot();
       }
     });
 
@@ -1969,13 +2109,13 @@
     savedTab.addEventListener("click", () => setActiveTab("saved"));
 
     setInterval(() => {
-      if (gameState === "playing" && clockRunning && !timeoutWinner && !isGameOver()) {
+      if (playMode === "two" && gameState === "playing" && clockRunning && !timeoutWinner && !isGameOver()) {
         syncActiveClock();
       }
     }, 100);
 
     setInterval(() => {
-      if (gameState === "playing") {
+      if (playMode === "two" && gameState === "playing") {
         saveGame();
       }
     }, 1000);
