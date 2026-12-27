@@ -364,6 +364,41 @@
       padding: 0 7px;
     }
 
+    .puzzle-stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
+      margin: 8px 0;
+      padding: 8px;
+      border-radius: 7px;
+      background: #edf1f5;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .puzzle-filters {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .puzzle-filters label {
+      display: grid;
+      gap: 3px;
+      color: #64748b;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .puzzle-filters select {
+      min-height: 34px;
+      border: 1px solid #aab6c6;
+      border-radius: 6px;
+      background: #ffffff;
+      padding: 0 5px;
+    }
+
     .history-row {
       display: grid;
       grid-template-columns: 28px 1fr 1fr;
@@ -627,6 +662,24 @@
       <div id="puzzlePanel" class="puzzle-panel">
         <h2 id="puzzleTitle">Giải đố</h2>
         <div id="puzzleMeta" class="puzzle-meta"></div>
+        <div id="puzzleStats" class="puzzle-stats"></div>
+        <div class="puzzle-filters">
+          <label for="statusFilter">Trạng thái
+            <select id="statusFilter">
+              <option value="all">Tất cả</option>
+              <option value="unsolved">Chưa giải</option>
+              <option value="solved">Đã giải</option>
+            </select>
+          </label>
+          <label for="difficultyFilter">Độ khó
+            <select id="difficultyFilter">
+              <option value="all">Tất cả</option>
+              <option value="easy">Dễ</option>
+              <option value="medium">Trung bình</option>
+              <option value="hard">Khó</option>
+            </select>
+          </label>
+        </div>
         <select id="puzzleSelect" class="puzzle-select" aria-label="Chọn câu đố"></select>
         <div class="puzzle-grid">
           <button id="puzzlePrev" class="control" type="button">Câu trước</button>
@@ -635,6 +688,7 @@
           <button id="puzzleHint" class="control" type="button">Gợi ý</button>
           <button id="puzzleAnswer" class="control" type="button">Xem đáp án</button>
           <button id="puzzleNextAfter" class="control" type="button" style="display:none">Câu tiếp theo</button>
+          <button id="clearPuzzleProgress" class="control" type="button">Xóa tiến độ giải đố</button>
         </div>
       </div>
       <div class="captured-panel" id="capturedPanel">
@@ -708,6 +762,10 @@
     const puzzleHint = document.getElementById("puzzleHint");
     const puzzleAnswer = document.getElementById("puzzleAnswer");
     const puzzleNextAfter = document.getElementById("puzzleNextAfter");
+    const puzzleStats = document.getElementById("puzzleStats");
+    const statusFilter = document.getElementById("statusFilter");
+    const difficultyFilter = document.getElementById("difficultyFilter");
+    const clearPuzzleProgressButton = document.getElementById("clearPuzzleProgress");
     const historyTab = document.getElementById("historyTab");
     const savedTab = document.getElementById("savedTab");
     const historyContent = document.getElementById("historyContent");
@@ -748,8 +806,13 @@
 
     const CURRENT_SAVE_KEY = "chess_current_game_v1";
     const SAVED_GAMES_KEY = "chess_saved_games_v1";
+    const PUZZLE_PROGRESS_KEY = "chess_puzzle_progress_v1";
     let savedGames = [];
     let toastTimer = null;
+    let puzzleProgress = {
+      perPuzzle: {},
+      stats: { currentStreak: 0, bestStreak: 0, totalScore: 0, solvedCount: 0 }
+    };
 
     const puzzles = [
       {
@@ -758,6 +821,9 @@
         fen: "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1",
         sideToMove: "Trắng",
         objective: "Chiếu bí trong 1 nước",
+        difficulty: "medium",
+        theme: "Chiếu bí 1 nước",
+        baseScore: 20,
         solution: "a1a8",
         solutionSan: "Ra8#",
         hint: "Đưa Xe lên hàng cuối để chiếu bí."
@@ -768,6 +834,9 @@
         fen: "7k/5Q2/6K1/8/8/8/8/8 w - - 0 1",
         sideToMove: "Trắng",
         objective: "Chiếu bí trong 1 nước",
+        difficulty: "medium",
+        theme: "Chiếu bí 1 nước",
+        baseScore: 20,
         solution: "f7g7",
         solutionSan: "Qg7#",
         hint: "Hậu có thể chiếu theo đường chéo từ g7."
@@ -778,6 +847,9 @@
         fen: "7k/5ppp/8/8/8/8/5PPP/3Q3K w - - 0 1",
         sideToMove: "Trắng",
         objective: "Chiếu bí trong 1 nước",
+        difficulty: "medium",
+        theme: "Chiếu bí 1 nước",
+        baseScore: 20,
         solution: "d1d8",
         solutionSan: "Qd8#",
         hint: "Đưa Hậu thẳng lên ô d8."
@@ -788,6 +860,9 @@
         fen: "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1",
         sideToMove: "Trắng",
         objective: "Chiếu bí bằng Xe",
+        difficulty: "medium",
+        theme: "Chiếu bí hàng cuối",
+        baseScore: 20,
         solution: "e1e8",
         solutionSan: "Re8#",
         hint: "Chiếc Xe chạm hàng cuối phía sau các Tốt."
@@ -798,6 +873,9 @@
         fen: "3r2k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
         sideToMove: "Trắng",
         objective: "Chiếu bí trong 1 nước",
+        difficulty: "medium",
+        theme: "Chiếu bí hàng cuối",
+        baseScore: 20,
         solution: "d1d8",
         solutionSan: "Rxd8#",
         hint: "Đưa Xe lên d8 để bắt Xe đen và chiếu bí."
@@ -808,6 +886,9 @@
         fen: "k7/2Q5/2K5/8/8/8/8/8 w - - 0 1",
         sideToMove: "Trắng",
         objective: "Chiếu bí trong 1 nước",
+        difficulty: "easy",
+        theme: "Chiếu bí 1 nước",
+        baseScore: 10,
         solution: "c7b7",
         solutionSan: "Qb7#",
         hint: "Đưa Hậu đến b7 để cùng vua khống chế ô thoát."
@@ -818,6 +899,9 @@
         fen: "7k/5Q2/6K1/8/8/8/8/8 w - - 0 1",
         sideToMove: "Trắng",
         objective: "Chiếu bí trong 1 nước",
+        difficulty: "easy",
+        theme: "Chiếu bí 1 nước",
+        baseScore: 10,
         solution: "f7g7",
         solutionSan: "Qg7#",
         hint: "Hậu g7 kết hợp với vua g6."
@@ -828,6 +912,9 @@
         fen: "6k1/5ppp/8/8/8/8/6PPP/4R2K w - - 0 1",
         sideToMove: "Trắng",
         objective: "Chiếu bí bằng Xe",
+        difficulty: "hard",
+        theme: "Chiếu bí hàng cuối",
+        baseScore: 30,
         solution: "e1e8",
         solutionSan: "Re8#",
         hint: "Xe cần lên ô e8 để chiếu hàng cuối."
@@ -838,6 +925,9 @@
         fen: "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
         sideToMove: "Trắng",
         objective: "Chiếu bí trong 1 nước",
+        difficulty: "hard",
+        theme: "Chiếu Hậu",
+        baseScore: 30,
         solution: "f3f7",
         solutionSan: "Qxf7#",
         hint: "Chiếu bằng Hậu trên ô f7."
@@ -848,6 +938,9 @@
         fen: "k7/7P/1K6/8/8/8/8/8 w - - 0 1",
         sideToMove: "Trắng",
         objective: "Phong cấp chiếu bí trong 1 nước (Hậu hoặc Xe)",
+        difficulty: "hard",
+        theme: "Phong cấp",
+        baseScore: 30,
         solution: "h7h8q",
         solutionSan: "h8=Q#",
         hint: "Phong Hậu hoặc Xe trên h8 để chiếu bí."
@@ -892,6 +985,91 @@
     }
 
     validatePuzzleData();
+
+    function defaultPuzzleProgress() {
+      return {
+        perPuzzle: {},
+        stats: { currentStreak: 0, bestStreak: 0, totalScore: 0, solvedCount: 0 }
+      };
+    }
+
+    function getPuzzleProgressEntry(id) {
+      if (!puzzleProgress.perPuzzle[id]) {
+        puzzleProgress.perPuzzle[id] = {
+          completed: false,
+          attempts: 0,
+          hintUsed: false,
+          answerUsed: false,
+          bestScore: 0
+        };
+      }
+      return puzzleProgress.perPuzzle[id];
+    }
+
+    function loadPuzzleProgress() {
+      try {
+        const raw = localStorage.getItem(PUZZLE_PROGRESS_KEY);
+        if (!raw) {
+          puzzleProgress = defaultPuzzleProgress();
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") throw new Error("Invalid progress");
+
+        const perPuzzle = parsed.perPuzzle && typeof parsed.perPuzzle === "object" ? parsed.perPuzzle : {};
+        const cleanPerPuzzle = {};
+        for (const puzzle of puzzles) {
+          const entry = perPuzzle[puzzle.id];
+          cleanPerPuzzle[puzzle.id] = {
+            completed: Boolean(entry && entry.completed),
+            attempts: Number.isInteger(entry && entry.attempts) && entry.attempts >= 0 ? entry.attempts : 0,
+            hintUsed: Boolean(entry && entry.hintUsed),
+            answerUsed: Boolean(entry && entry.answerUsed),
+            bestScore: Number.isFinite(entry && entry.bestScore) && entry.bestScore >= 0 ? entry.bestScore : 0
+          };
+        }
+
+        const stats = parsed.stats && typeof parsed.stats === "object" ? parsed.stats : {};
+        puzzleProgress = {
+          perPuzzle: cleanPerPuzzle,
+          stats: {
+            currentStreak: Number.isInteger(stats.currentStreak) && stats.currentStreak >= 0 ? stats.currentStreak : 0,
+            bestStreak: Number.isInteger(stats.bestStreak) && stats.bestStreak >= 0 ? stats.bestStreak : 0,
+            totalScore: Number.isFinite(stats.totalScore) && stats.totalScore >= 0 ? stats.totalScore : 0,
+            solvedCount: Number.isInteger(stats.solvedCount) && stats.solvedCount >= 0 ? stats.solvedCount : 0
+          }
+        };
+
+        completedPuzzles.clear();
+        for (const puzzle of puzzles) {
+          if (puzzleProgress.perPuzzle[puzzle.id].completed) completedPuzzles.add(puzzle.id);
+        }
+      } catch (error) {
+        puzzleProgress = defaultPuzzleProgress();
+        completedPuzzles.clear();
+        console.warn("Dữ liệu tiến độ giải đố không hợp lệ.", error);
+      }
+    }
+
+    function savePuzzleProgress(showConfirmation = false) {
+      try {
+        localStorage.setItem(PUZZLE_PROGRESS_KEY, JSON.stringify(puzzleProgress));
+        if (showConfirmation) showToast("Đã lưu tiến độ giải đố.");
+      } catch (error) {
+        showToast("Không thể lưu tiến độ giải đố.");
+      }
+    }
+
+    function renderPuzzleStats() {
+      const solvedCount = puzzles.filter(puzzle =>
+        puzzleProgress.perPuzzle[puzzle.id]?.completed
+      ).length;
+      puzzleProgress.stats.solvedCount = solvedCount;
+      puzzleStats.innerHTML =
+        `<span>Đã giải: ${solvedCount}/${puzzles.length}</span>` +
+        `<span>Chuỗi đúng: ${puzzleProgress.stats.currentStreak} (Kỷ lục: ${puzzleProgress.stats.bestStreak})</span>` +
+        `<span>Tổng điểm: ${puzzleProgress.stats.totalScore}</span>`;
+    }
 
     function captureTwoPlayerSnapshot() {
       try {
@@ -1338,14 +1516,45 @@
 
     function populatePuzzleSelect() {
       puzzleSelect.innerHTML = "";
+      const status = statusFilter.value;
+      const difficulty = difficultyFilter.value;
+      const filteredIndexes = [];
+
       puzzles.forEach((puzzle, index) => {
+        const entry = puzzleProgress.perPuzzle[puzzle.id] ||
+          { completed: false, bestScore: 0 };
+        if (status === "solved" && !entry.completed) return;
+        if (status === "unsolved" && entry.completed) return;
+        if (difficulty !== "all" && puzzle.difficulty !== difficulty) return;
+
         const option = document.createElement("option");
         option.value = String(index);
-        const completedMark = completedPuzzles.has(puzzle.id) ? "✓ " : "";
-        option.textContent = `${completedMark}Câu ${index + 1} - ${puzzle.title}`;
+        const completedMark = entry.completed ? "✓ " : "";
+        const difficultyLabel = {
+          easy: "Dễ",
+          medium: "Trung bình",
+          hard: "Khó"
+        }[puzzle.difficulty];
+        const scoreLabel = entry.completed ? ` - ${entry.bestScore} điểm` : "";
+        option.textContent = `${completedMark}Câu ${index + 1} - ${puzzle.title} [${difficultyLabel}]${scoreLabel}`;
         puzzleSelect.appendChild(option);
+        filteredIndexes.push(index);
       });
+
+      if (filteredIndexes.length === 0) {
+        const option = document.createElement("option");
+        option.textContent = "Không có câu phù hợp";
+        option.disabled = true;
+        puzzleSelect.appendChild(option);
+        puzzleSelect.value = "";
+        return;
+      }
+
+      if (!filteredIndexes.includes(puzzleIndex)) {
+        puzzleIndex = filteredIndexes[0];
+      }
       puzzleSelect.value = String(puzzleIndex);
+      renderPuzzleStats();
     }
 
     function loadPuzzle(index) {
@@ -1422,6 +1631,7 @@
     function applyPuzzleMove(from, to, promotion) {
       if (puzzleInteractionLocked || puzzleCompleted || puzzleAnswerShown) return;
       const puzzle = puzzles[puzzleIndex];
+      const progressEntry = getPuzzleProgressEntry(puzzle.id);
       const mover = game.turn();
       const moveRequest = promotion ? { from, to, promotion } : { from, to };
       const snapshot = {
@@ -1444,6 +1654,29 @@
         puzzleInteractionLocked = false;
         completedPuzzles.add(puzzle.id);
         gameState = "finished";
+
+        if (!progressEntry.completed) {
+          let score = Math.max(0, puzzle.baseScore - progressEntry.attempts * 2);
+          if (progressEntry.hintUsed) score = Math.floor(score * 0.5);
+          if (progressEntry.answerUsed) score = 0;
+
+          progressEntry.completed = true;
+          progressEntry.bestScore = score;
+          puzzleProgress.stats.totalScore += score;
+          completedPuzzles.add(puzzle.id);
+
+          if (!progressEntry.hintUsed && !progressEntry.answerUsed && progressEntry.attempts === 0) {
+            puzzleProgress.stats.currentStreak += 1;
+          } else {
+            puzzleProgress.stats.currentStreak = 0;
+          }
+          puzzleProgress.stats.bestStreak = Math.max(
+            puzzleProgress.stats.bestStreak,
+            puzzleProgress.stats.currentStreak
+          );
+        }
+        savePuzzleProgress();
+        populatePuzzleSelect();
         puzzleMeta.innerHTML = `<strong>Bên đi trước:</strong> ${puzzle.sideToMove}<br><strong>Mục tiêu:</strong> ${puzzle.objective}<br><strong>Kết quả:</strong> Chính xác! Đã giải xong.`;
         puzzleNextAfter.style.display = "block";
         populatePuzzleSelect();
@@ -1454,6 +1687,8 @@
 
       puzzleCompleted = false;
       puzzleInteractionLocked = true;
+      progressEntry.attempts += 1;
+      savePuzzleProgress();
       puzzleMeta.innerHTML = `<strong>Bên đi trước:</strong> ${puzzle.sideToMove}<br><strong>Mục tiêu:</strong> ${puzzle.objective}<br><strong>Kết quả:</strong> Chưa đúng, hãy thử lại!`;
       renderBoard();
       showToast("Chưa đúng, hãy thử lại!");
@@ -1481,6 +1716,9 @@
 
     function showPuzzleAnswer() {
       const puzzle = puzzles[puzzleIndex];
+      const progressEntry = getPuzzleProgressEntry(puzzle.id);
+      progressEntry.answerUsed = true;
+      savePuzzleProgress();
       if (puzzleWrongTimer) {
         clearTimeout(puzzleWrongTimer);
         puzzleWrongTimer = null;
@@ -2093,15 +2331,77 @@
       }
     });
 
+    function getFilteredPuzzleIndexes() {
+      const status = statusFilter.value;
+      const difficulty = difficultyFilter.value;
+      return puzzles
+        .map((puzzle, index) => ({ puzzle, index }))
+        .filter(({ puzzle }) => {
+          const entry = puzzleProgress.perPuzzle[puzzle.id];
+          if (status === "solved" && !entry?.completed) return false;
+          if (status === "unsolved" && entry?.completed) return false;
+          if (difficulty !== "all" && puzzle.difficulty !== difficulty) return false;
+          return true;
+        })
+        .map(({ index }) => index);
+    }
+
     puzzleSelect.addEventListener("change", () => loadPuzzle(Number(puzzleSelect.value)));
-    puzzlePrev.addEventListener("click", () => loadPuzzle(puzzleIndex - 1));
-    puzzleNext.addEventListener("click", () => loadPuzzle(puzzleIndex + 1));
-    puzzleReset.addEventListener("click", resetPuzzle);
+    puzzlePrev.addEventListener("click", () => {
+      const indexes = getFilteredPuzzleIndexes();
+      if (indexes.length === 0) return;
+      const pos = indexes.indexOf(puzzleIndex);
+      loadPuzzle(indexes[(pos < 0 ? 0 : pos - 1 + indexes.length) % indexes.length]);
+    });
+    puzzleNext.addEventListener("click", () => {
+      const indexes = getFilteredPuzzleIndexes();
+      if (indexes.length === 0) return;
+      const pos = indexes.indexOf(puzzleIndex);
+      loadPuzzle(indexes[(pos < 0 ? 0 : pos + 1) % indexes.length]);
+    });
+    puzzleReset.addEventListener("click", () => {
+      resetPuzzle();
+      savePuzzleProgress();
+    });
     puzzleHint.addEventListener("click", () => {
+      const progressEntry = getPuzzleProgressEntry(puzzles[puzzleIndex].id);
+      progressEntry.hintUsed = true;
+      savePuzzleProgress();
       showToast(puzzles[puzzleIndex].hint);
     });
     puzzleAnswer.addEventListener("click", showPuzzleAnswer);
-    puzzleNextAfter.addEventListener("click", () => loadPuzzle(puzzleIndex + 1));
+    puzzleNextAfter.addEventListener("click", () => {
+      const indexes = getFilteredPuzzleIndexes();
+      if (indexes.length === 0) return;
+      const pos = indexes.indexOf(puzzleIndex);
+      loadPuzzle(indexes[(pos < 0 ? 0 : pos + 1) % indexes.length]);
+    });
+
+    statusFilter.addEventListener("change", () => {
+      populatePuzzleSelect();
+      const indexes = getFilteredPuzzleIndexes();
+      if (indexes.length > 0 && !indexes.includes(puzzleIndex)) loadPuzzle(indexes[0]);
+    });
+    difficultyFilter.addEventListener("change", () => {
+      populatePuzzleSelect();
+      const indexes = getFilteredPuzzleIndexes();
+      if (indexes.length > 0 && !indexes.includes(puzzleIndex)) loadPuzzle(indexes[0]);
+    });
+
+    clearPuzzleProgressButton.addEventListener("click", () => {
+      if (!confirm("Xóa toàn bộ tiến độ giải đố?")) return;
+      try {
+        localStorage.removeItem(PUZZLE_PROGRESS_KEY);
+      } catch (error) {
+        showToast("Không thể xóa tiến độ giải đố.");
+        return;
+      }
+      puzzleProgress = defaultPuzzleProgress();
+      completedPuzzles.clear();
+      populatePuzzleSelect();
+      resetPuzzle();
+      showToast("Đã xóa tiến độ giải đố.");
+    });
 
     saveGameButton.addEventListener("click", saveToLibrary);
 
@@ -2122,6 +2422,9 @@
 
     loadSavedGames();
     renderSavedGames();
+    loadPuzzleProgress();
+    populatePuzzleSelect();
+    renderPuzzleStats();
     restoreGame();
     renderBoard();
   </script>
